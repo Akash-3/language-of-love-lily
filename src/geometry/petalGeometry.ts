@@ -9,7 +9,7 @@ import * as THREE from 'three'
  *   TIP (0.62 - 1.0): narrows to a pointed tip while bending smoothly backward.
  *
  * Both the 3D tepal meshes (`buildPetalGeometry`) and the 22,186-phrase particle
- * cloud (`RoseScene`) evaluate `evaluatePetalPoint` so meshes and particles share
+ * cloud (`LilyScene`) evaluate `evaluatePetalPoint` so meshes and particles share
  * the exact same surface and curvature.
  */
 export const U_STEPS = 32

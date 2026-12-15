@@ -5,7 +5,8 @@ import {
   getPhaseStartTime,
   type AnimationState,
   type PhaseName,
-} from '../src/animation/roseAnimation'
+} from '../src/animation/lilyAnimation'
+import { VERIFIED_LANGUAGES } from '../src/data/languageCatalog'
 
 function expectFiniteTuple(tuple: [number, number, number]) {
   expect(tuple).toHaveLength(3)
@@ -14,7 +15,7 @@ function expectFiniteTuple(tuple: [number, number, number]) {
   }
 }
 
-describe('roseAnimation', () => {
+describe('lilyAnimation', () => {
   it('evaluates key timestamps accurately', () => {
     const t0 = evaluateAnimation(0)
     expect(t0.elapsed).toBe(0)
@@ -40,7 +41,8 @@ describe('roseAnimation', () => {
     expect(t2.phraseCount).toBeGreaterThan(0)
     expect(t2.phraseCount).toBeLessThan(22186)
     expect(t2.languageCount).toBeGreaterThan(0)
-    expect(t2.languageCount).toBeLessThan(117)
+    expect(t2.languageCount).toBeGreaterThan(0)
+    expect(t2.languageCount).toBeLessThan(VERIFIED_LANGUAGES.length)
 
     const t5 = evaluateAnimation(5.0)
     expect(t5.phase).toBe('stem')
@@ -51,7 +53,7 @@ describe('roseAnimation', () => {
     expect(t5.bloom).toBeLessThan(1)
     expect(t5.disperse).toBe(0)
     expect(t5.phraseCount).toBe(22186)
-    expect(t5.languageCount).toBe(117)
+    expect(t5.languageCount).toBe(VERIFIED_LANGUAGES.length)
 
     const t85 = evaluateAnimation(8.5)
     expect(t85.phase).toBe('bloom')
@@ -61,6 +63,11 @@ describe('roseAnimation', () => {
     const t10 = evaluateAnimation(10.0)
     expect(t10.phase).toBe('bloom')
     expect(t10.bloom).toBe(1)
+    expect(t10.focusLanguage).toBe('tulu')
+
+    expect(evaluateAnimation(13.8).focusLanguage).toBe('odia')
+    expect(evaluateAnimation(17.2).focusLanguage).toBe('english')
+    expect(evaluateAnimation(21.0).focusLanguage).toBeNull()
 
     const t12 = evaluateAnimation(12.0)
     expect(t12.phase).toBe('bloom')
@@ -138,13 +145,13 @@ describe('roseAnimation', () => {
     expect(distance(pullback)).toBeGreaterThan(3.0)
   })
 
-  it('reaches target phraseCount (22186) and languageCount (117)', () => {
+  it('reaches target phraseCount (22186) and verified languageCount', () => {
     const at3s = evaluateAnimation(3.0)
-    expect(at3s.languageCount).toBe(117)
+    expect(at3s.languageCount).toBe(VERIFIED_LANGUAGES.length)
 
     const at4s = evaluateAnimation(4.0)
     expect(at4s.phraseCount).toBe(22186)
-    expect(at4s.languageCount).toBe(117)
+    expect(at4s.languageCount).toBe(VERIFIED_LANGUAGES.length)
   })
 
   it('supports zero-allocation out buffer reuse', () => {
@@ -159,6 +166,8 @@ describe('roseAnimation', () => {
       phraseCount: 0,
       languageCount: 0,
       flowerRotationY: 0,
+      focusLanguage: null,
+      focusBlend: 0,
       cameraPos: [0, 0, 0],
       cameraTarget: [0, 0, 0],
     }
@@ -167,7 +176,7 @@ describe('roseAnimation', () => {
     expect(res).toBe(out)
     expect(out.phase).toBe('bloom')
     expect(out.phraseCount).toBe(22186)
-    expect(out.languageCount).toBe(117)
+    expect(out.languageCount).toBe(VERIFIED_LANGUAGES.length)
   })
 
   it('returns valid phase start times in [0, REEL_DURATION)', () => {

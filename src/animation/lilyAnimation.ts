@@ -1,6 +1,9 @@
+import { VERIFIED_LANGUAGES } from '../data/languageCatalog'
+
 export const REEL_DURATION = 25.7
 
 export type PhaseName = 'bud' | 'stem' | 'bloom' | 'quote'
+export type FocusLanguage = 'tulu' | 'odia' | 'english'
 
 export interface AnimationState {
   elapsed: number
@@ -13,12 +16,14 @@ export interface AnimationState {
   phraseCount: number
   languageCount: number
   flowerRotationY: number
+  focusLanguage: FocusLanguage | null
+  focusBlend: number
   cameraPos: [number, number, number]
   cameraTarget: [number, number, number]
 }
 
 const TARGET_PHRASE_COUNT = 22186
-const TARGET_LANGUAGE_COUNT = 117
+const TARGET_LANGUAGE_COUNT = VERIFIED_LANGUAGES.length
 const TWO_PI = Math.PI * 2
 
 const PHASE_START_TIMES: Record<PhaseName, number> = {
@@ -192,6 +197,26 @@ export function evaluateAnimation(elapsedSeconds: number, out?: AnimationState):
   // Continuous graceful rotation completing one full revolution per reel loop.
   const flowerRotationY = TWO_PI * normalized
 
+  // Deterministic cinematic language zoom sequence during bloom:
+  //   1st: Tulu   (8.5s  - 12.2s)
+  //   2nd: Odia   (12.2s - 15.8s)
+  //   3rd: English(15.8s - 19.5s)
+  let focusLanguage: FocusLanguage | null = null
+  let focusBlend = 0
+  if (elapsed >= 8.5 && elapsed < 12.2) {
+    focusLanguage = 'tulu'
+    focusBlend =
+      smootherstep(8.5, 9.4, elapsed) * (1 - smootherstep(11.6, 12.2, elapsed))
+  } else if (elapsed >= 12.2 && elapsed < 15.8) {
+    focusLanguage = 'odia'
+    focusBlend =
+      smootherstep(12.2, 13.0, elapsed) * (1 - smootherstep(15.2, 15.8, elapsed))
+  } else if (elapsed >= 15.8 && elapsed < 19.5) {
+    focusLanguage = 'english'
+    focusBlend =
+      smootherstep(15.8, 16.6, elapsed) * (1 - smootherstep(18.8, 19.5, elapsed))
+  }
+
   if (out) {
     out.elapsed = elapsed
     out.normalized = normalized
@@ -203,6 +228,8 @@ export function evaluateAnimation(elapsedSeconds: number, out?: AnimationState):
     out.phraseCount = phraseCount
     out.languageCount = languageCount
     out.flowerRotationY = flowerRotationY
+    out.focusLanguage = focusLanguage
+    out.focusBlend = focusBlend
     evaluateCamera(elapsed, out.cameraPos, out.cameraTarget)
     return out
   }
@@ -222,6 +249,8 @@ export function evaluateAnimation(elapsedSeconds: number, out?: AnimationState):
     phraseCount,
     languageCount,
     flowerRotationY,
+    focusLanguage,
+    focusBlend,
     cameraPos,
     cameraTarget,
   }

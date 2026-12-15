@@ -19,9 +19,13 @@ export interface PetalMeta {
 }
 
 export interface StamenMeta {
+  index: number
   angle: number
+  budTilt: number
   tilt: number
   length: number
+  antherYaw: number
+  antherPitch: number
   isPistil: boolean
 }
 
@@ -45,7 +49,7 @@ const INNER_VARIATIONS: readonly PetalVariation[] = [
  * 3 outer sepals near 0, 2pi/3, 4pi/3 and 3 inner tepals near pi/3, pi, 5pi/3,
  * separated vertically and radially so mid-sections and tips never collide.
  */
-export function buildRoseLayout(tepalCount = 6): PetalMeta[] {
+export function buildLilyLayout(tepalCount = 6): PetalMeta[] {
   const petals: PetalMeta[] = []
   const outerCount = Math.ceil(tepalCount / 2)
   const innerCount = Math.floor(tepalCount / 2)
@@ -222,31 +226,136 @@ export function buildCalyxGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Build the 6 arched stamens + 1 central pistil for the lily flower.
+ * Build the 6 arched stamens + 1 central pistil for the Stargazer lily.
+ * Each stamen has restrained organic asymmetry in angle, tilt, length, and anther poise.
  */
 export function buildStamenLayout(): StamenMeta[] {
   const layout: StamenMeta[] = []
   const stamenCount = 6
+  const lengthOffsets = [0.94, 1.02, 0.97, 1.04, 0.95, 1.0]
+  const tiltOffsets = [0.32, 0.39, 0.35, 0.41, 0.33, 0.37]
 
   for (let i = 0; i < stamenCount; i++) {
-    const angle = (i / stamenCount) * Math.PI * 2 + Math.PI / 6
+    const angleJitter = ((i % 2 === 0 ? 1 : -1) * 0.04)
+    const angle = (i / stamenCount) * Math.PI * 2 + Math.PI / 6 + angleJitter
     layout.push({
+      index: i,
       angle,
-      tilt: 0.34 + (i % 3) * 0.1,
-      length: 0.92 + (i % 3) * 0.07,
+      budTilt: 0.04,
+      tilt: tiltOffsets[i],
+      length: lengthOffsets[i],
+      antherYaw: (i - 2.5) * 0.14,
+      antherPitch: ((i % 3) - 1) * 0.12,
       isPistil: false,
     })
   }
 
-  // Central pistil rising slightly above the stamens
+  // Central pistil rising gracefully above the 6 stamens
   layout.push({
-    angle: 0,
-    tilt: 0.08,
-    length: 1.12,
+    index: 6,
+    angle: 0.18,
+    budTilt: 0.02,
+    tilt: 0.07,
+    length: 1.14,
+    antherYaw: 0,
+    antherPitch: 0,
     isPistil: true,
   })
 
   return layout
+}
+
+/**
+ * Sample a point along a curved filament or pistil style in local flower-head coordinates
+ * (before HEAD_TILT_X and headOrigin). Used as an invisible sampling surface for particles.
+ */
+export function sampleFilamentCenterline(
+  t: number,
+  meta: StamenMeta,
+  bloomFactor: number,
+  target = new THREE.Vector3()
+): THREE.Vector3 {
+  const b = Math.max(0, Math.min(1, bloomFactor))
+  const ease = b * b * (3 - 2 * b)
+  const scale = THREE.MathUtils.lerp(0.42, meta.length, ease)
+  const tilt = THREE.MathUtils.lerp(meta.budTilt, meta.tilt, ease)
+  const baseRadius = meta.isPistil ? 0 : THREE.MathUtils.lerp(0.01, 0.024, ease)
+
+  // Gentle outward S-curve along the filament
+  const yLocal = t * (meta.isPistil ? 0.84 : 0.76) * scale
+  const zLocal = (meta.isPistil ? 0.025 : 0.068) * Math.sin(t * Math.PI * 0.85) + (meta.isPistil ? 0.015 : 0.055) * t * t
+
+  target.set(0, yLocal, zLocal)
+  target.applyAxisAngle(new THREE.Vector3(1, 0, 0), tilt)
+  target.z += baseRadius
+  target.y += meta.isPistil ? 0.09 : 0.05
+  target.applyAxisAngle(new THREE.Vector3(0, 1, 0), meta.angle)
+  return target
+}
+
+/**
+ * Sample a point on an elongated, gently bowed Stargazer lily anther (versatile T-attachment).
+ * u in [-1, 1] along anther length, theta in [0, 2pi) around pollen sac.
+ */
+export function sampleAntherPoint(
+  u: number,
+  theta: number,
+  meta: StamenMeta,
+  bloomFactor: number,
+  target = new THREE.Vector3()
+): THREE.Vector3 {
+  const b = Math.max(0, Math.min(1, bloomFactor))
+  const ease = b * b * (3 - 2 * b)
+  const tip = sampleFilamentCenterline(1, meta, b, new THREE.Vector3())
+
+  // Elongated capsule profile: tapered ends, never spherical
+  const halfLen = 0.058 * THREE.MathUtils.lerp(0.55, 1.0, ease)
+  const profile = Math.sqrt(Math.max(0, 1 - u * u * 0.92))
+  const r = 0.015 * profile
+
+  const lx = u * halfLen
+  const ly = Math.sin(theta) * r - 0.012 * u * u
+  const lz = Math.cos(theta) * r
+
+  const localAnther = new THREE.Vector3(lx, ly, lz)
+  // Orient nearly horizontal/tangent at bloom, more vertical inside closed bud
+  const budPitch = Math.PI * 0.38
+  const pitch = THREE.MathUtils.lerp(budPitch, meta.antherPitch, ease)
+  localAnther.applyEuler(new THREE.Euler(pitch, meta.angle + meta.antherYaw, 0.12 * ease))
+  return target.copy(tip).add(localAnther)
+}
+
+/**
+ * Sample a point on the 3-lobed terminal stigma at the apex of the central pistil.
+ * lobeIdx in {0, 1, 2}, u in [0, 1] along lobe outward reach, theta around lobe cross-section.
+ */
+export function sampleStigmaLobePoint(
+  lobeIdx: number,
+  u: number,
+  theta: number,
+  pistilMeta: StamenMeta,
+  bloomFactor: number,
+  target = new THREE.Vector3()
+): THREE.Vector3 {
+  const b = Math.max(0, Math.min(1, bloomFactor))
+  const ease = b * b * (3 - 2 * b)
+  const tip = sampleFilamentCenterline(1, pistilMeta, b, new THREE.Vector3())
+
+  const lobeAngle = (lobeIdx / 3) * Math.PI * 2 + pistilMeta.angle
+  const lobeLen = 0.044 * THREE.MathUtils.lerp(0.45, 1.0, ease)
+  const lobeProfile = Math.sin(Math.PI * Math.pow(u, 0.72)) * (1 - 0.18 * u)
+  const r = 0.013 * Math.max(0.15, lobeProfile)
+
+  // Each lobe flares outward and slightly downward in a 120-degree Y-trifurcation
+  const reach = u * lobeLen
+  const lift = 0.016 * Math.sin(u * Math.PI * 0.85) - 0.008 * u * u
+  const lx = reach + Math.cos(theta) * r * 0.5
+  const ly = lift + Math.sin(theta) * r
+  const lz = Math.cos(theta) * r
+
+  const lobeVec = new THREE.Vector3(lx, ly, lz)
+  lobeVec.applyAxisAngle(new THREE.Vector3(0, 1, 0), lobeAngle)
+  return target.copy(tip).add(lobeVec)
 }
 
 /**

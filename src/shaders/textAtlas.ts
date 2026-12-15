@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import languageData from '../data/languageData.json'
 
-export const ATLAS_SIZE = 2048
-export const ATLAS_COLS = 8
-export const ATLAS_ROWS = 16
+export const ATLAS_SIZE = 4096
+export const ATLAS_COLS = 16
+export const ATLAS_ROWS = 32
 export const CELL_W = ATLAS_SIZE / ATLAS_COLS // 256
 export const CELL_H = ATLAS_SIZE / ATLAS_ROWS // 128
 
@@ -13,10 +13,25 @@ export interface PhraseEntry {
   script: string
 }
 
+const UNICODE_FONT_STACK =
+  '"Nirmala UI", "Noto Sans", "Segoe UI", "Noto Sans Odia", "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans Arabic", "Noto Sans Hebrew", "Noto Sans Ethiopic", "Segoe UI Emoji", Arial, sans-serif'
+
 /**
- * Build a 2048x2048 multilingual text atlas (8 columns x 16 rows = 128 cells).
+ * Return the (u, v) bottom-left origin of the atlas cell for a given phrase index
+ * (matching Three.js CanvasTexture flipY = true).
+ */
+export function getAtlasCellUv(index: number): [number, number] {
+  const totalCells = ATLAS_COLS * ATLAS_ROWS
+  const cellIdx = ((index % totalCells) + totalCells) % totalCells
+  const col = cellIdx % ATLAS_COLS
+  const row = Math.floor(cellIdx / ATLAS_COLS)
+  return [col / ATLAS_COLS, 1 - (row + 1) / ATLAS_ROWS]
+}
+
+/**
+ * Build a 4096x4096 multilingual text atlas (16 columns x 32 rows = 512 cells).
  * Each 256x128 cell renders a crisp white "I love you" phrase on a transparent
- * background, auto-scaled to fit cleanly without clipping.
+ * background with full Unicode script shaping and automatic width fitting.
  */
 export function createMultilingualTextAtlas(
   phrases: PhraseEntry[] = languageData
@@ -29,7 +44,7 @@ export function createMultilingualTextAtlas(
   ctx.clearRect(0, 0, ATLAS_SIZE, ATLAS_SIZE)
 
   const totalCells = ATLAS_COLS * ATLAS_ROWS
-  const maxTextWidth = CELL_W - 24
+  const maxTextWidth = CELL_W - 20
 
   for (let idx = 0; idx < totalCells; idx++) {
     const entry = phrases[idx % phrases.length]
@@ -40,15 +55,15 @@ export function createMultilingualTextAtlas(
     const cx = col * CELL_W + CELL_W * 0.5
     const cy = row * CELL_H + CELL_H * 0.5
 
-    let fontSize = 54
-    if (entry.text.length > 14) fontSize = 42
-    if (entry.text.length > 20) fontSize = 34
+    let fontSize = 50
+    if (entry.text.length > 14) fontSize = 38
+    if (entry.text.length > 20) fontSize = 30
 
-    ctx.font = `700 ${fontSize}px "Segoe UI", "Noto Sans", Arial, sans-serif`
+    ctx.font = `700 ${fontSize}px ${UNICODE_FONT_STACK}`
     const measured = ctx.measureText(entry.text).width
     if (measured > maxTextWidth && measured > 0) {
-      fontSize = Math.max(20, Math.floor(fontSize * (maxTextWidth / measured)))
-      ctx.font = `700 ${fontSize}px "Segoe UI", "Noto Sans", Arial, sans-serif`
+      fontSize = Math.max(18, Math.floor(fontSize * (maxTextWidth / measured)))
+      ctx.font = `700 ${fontSize}px ${UNICODE_FONT_STACK}`
     }
 
     ctx.fillStyle = '#ffffff'

@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react'
-import { getPhaseStartTime, type PhaseName } from './animation/roseAnimation'
+import { getPhaseStartTime, type PhaseName } from './animation/lilyAnimation'
 import { HudOverlay, type HudState } from './components/Controls/HudOverlay'
-import { RoseScene } from './components/Rose/RoseScene'
+import { LilyScene } from './components/Lily/LilyScene'
 
 const INITIAL_HUD_STATE: HudState = {
   phase: 'bud',
@@ -48,7 +48,7 @@ export const App: React.FC = () => {
 
   return (
     <main className="app-shell">
-      <RoseScene
+      <LilyScene
         isPlaying={isPlaying}
         autoRotate={autoRotate}
         seekTime={seekTime}

@@ -1,5 +1,5 @@
 import React from 'react'
-import type { PhaseName } from '../../animation/roseAnimation'
+import type { PhaseName } from '../../animation/lilyAnimation'
 
 export interface HudState {
   phase: PhaseName

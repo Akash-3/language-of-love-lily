@@ -8,15 +8,18 @@ export {
   type PetalVariation,
 } from './petalGeometry'
 export {
-  buildRoseLayout,
+  buildLilyLayout,
   buildStemGeometry,
   buildCalyxGeometry,
   buildStamenLayout,
   buildStamenGeometry,
   buildAntherGeometry,
+  sampleFilamentCenterline,
+  sampleAntherPoint,
+  sampleStigmaLobePoint,
   sampleStemPoint,
   GOLDEN_ANGLE,
   type PetalMeta,
   type StamenMeta,
-} from './roseGeometry'
+} from './lilyGeometry'
 export { buildLeafGeometry, buildLeafPlacements, type LeafPlacement } from './leafGeometry'

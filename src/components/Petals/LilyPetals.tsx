@@ -2,14 +2,10 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
-  buildAntherGeometry,
+  buildLilyLayout,
   buildPetalGeometry,
-  buildRoseLayout,
-  buildStamenGeometry,
-  buildStamenLayout,
   HEAD_TILT_X,
   sampleStemPoint,
-  type StamenMeta,
 } from '../../geometry'
 import { createPetalShaderMaterial } from '../../shaders/petalShaders'
 
@@ -26,8 +22,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 
 export const LilyPetals: React.FC<LilyPetalsProps> = ({ atlas, bloomRef, opacityRef }) => {
   const headOrigin = useMemo(() => sampleStemPoint(1), [])
-  const petals = useMemo(() => buildRoseLayout(6), [])
-  const stamens = useMemo<StamenMeta[]>(() => buildStamenLayout(), [])
+  const petals = useMemo(() => buildLilyLayout(6), [])
 
   // One geometry per tepal using the shared C2 parametric surface + per-tepal organic variation
   const petalGeometries = useMemo(
@@ -44,14 +39,6 @@ export const LilyPetals: React.FC<LilyPetalsProps> = ({ atlas, bloomRef, opacity
     [petals]
   )
 
-  const ovaryGeometry = useMemo(() => {
-    const geom = new THREE.CylinderGeometry(0.02, 0.036, 0.085, 16)
-    geom.translate(0, 0.035, 0)
-    return geom
-  }, [])
-  const stamenGeometry = useMemo(() => buildStamenGeometry(), [])
-  const antherGeometry = useMemo(() => buildAntherGeometry(), [])
-
   const petalMaterials = useMemo(
     () =>
       petals.map((meta) =>
@@ -63,73 +50,14 @@ export const LilyPetals: React.FC<LilyPetalsProps> = ({ atlas, bloomRef, opacity
     [atlas, petals]
   )
 
-  const ovaryMaterial = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color('#8ec97a'),
-        transparent: true,
-        opacity: 0,
-      }),
-    []
-  )
-
-  const filamentMaterial = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color('#e8f2c9'),
-        transparent: true,
-        opacity: 0,
-      }),
-    []
-  )
-
-  const antherMaterial = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color('#c4512d'),
-        transparent: true,
-        opacity: 0,
-      }),
-    []
-  )
-
-  const pistilMaterial = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color('#b6e89e'),
-        transparent: true,
-        opacity: 0,
-      }),
-    []
-  )
-
   const petalMeshRefs = useRef<(THREE.Mesh | null)[]>([])
-  const stamenGroupRefs = useRef<(THREE.Group | null)[]>([])
-  const antherMeshRefs = useRef<(THREE.Mesh | null)[]>([])
 
   useEffect(() => {
     return () => {
       petalGeometries.forEach((geom) => geom.dispose())
-      ovaryGeometry.dispose()
-      stamenGeometry.dispose()
-      antherGeometry.dispose()
       petalMaterials.forEach((mat) => mat.dispose())
-      ovaryMaterial.dispose()
-      filamentMaterial.dispose()
-      antherMaterial.dispose()
-      pistilMaterial.dispose()
     }
-  }, [
-    petalGeometries,
-    ovaryGeometry,
-    stamenGeometry,
-    antherGeometry,
-    petalMaterials,
-    ovaryMaterial,
-    filamentMaterial,
-    antherMaterial,
-    pistilMaterial,
-  ])
+  }, [petalGeometries, petalMaterials])
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime()
@@ -155,39 +83,11 @@ export const LilyPetals: React.FC<LilyPetalsProps> = ({ atlas, bloomRef, opacity
         mesh.scale.setScalar(meta.scale)
       }
     }
-
-    // Emerge central ovary, 6 arched stamens + copper anthers, and 1 central pistil
-    const centerReveal = smoothstep(0.14, 0.72, bloom) * opacity
-    ovaryMaterial.opacity = 0.9 * opacity
-    filamentMaterial.opacity = 0.88 * centerReveal
-    antherMaterial.opacity = 0.96 * centerReveal
-    pistilMaterial.opacity = 0.94 * centerReveal
-
-    for (let i = 0; i < stamens.length; i++) {
-      const meta = stamens[i]
-      const group = stamenGroupRefs.current[i]
-      if (group) {
-        const currentTilt = THREE.MathUtils.lerp(0.05, meta.tilt, easedBloom)
-        const currentRadius = meta.isPistil ? 0 : THREE.MathUtils.lerp(0.008, 0.026, easedBloom)
-        const sScale = THREE.MathUtils.lerp(0.35, meta.length, easedBloom)
-        group.rotation.x = currentTilt + Math.sin(t * 0.95 + i) * 0.008 * easedBloom
-        group.position.set(0, 0.04, currentRadius)
-        group.scale.setScalar(sScale)
-      }
-
-      const anther = antherMeshRefs.current[i]
-      if (anther && !meta.isPistil) {
-        anther.rotation.z = Math.sin(t * 1.1 + i * 0.9) * 0.05 * easedBloom
-      }
-    }
   })
 
   return (
     <group position={[headOrigin.x, headOrigin.y, headOrigin.z]} rotation={[HEAD_TILT_X, 0, 0]}>
-      {/* Integrated Central Ovary / Receptacle */}
-      <mesh geometry={ovaryGeometry} material={ovaryMaterial} renderOrder={1} />
-
-      {/* 6 Lily Tepals (3 outer + 3 inner) */}
+      {/* 6 Lily Tepals (3 outer + 3 inner); reproductive centre is rendered purely from "I love you" particles */}
       {petals.map((meta, idx) => (
         <group key={`tepal-${meta.index}`} rotation={[0, meta.angle, 0]}>
           <mesh
@@ -198,33 +98,6 @@ export const LilyPetals: React.FC<LilyPetalsProps> = ({ atlas, bloomRef, opacity
             material={petalMaterials[idx]}
             renderOrder={meta.isInner ? 2 : 1}
           />
-        </group>
-      ))}
-
-      {/* 6 Curved Stamens + Copper Anthers + 1 Central Pistil */}
-      {stamens.map((meta, idx) => (
-        <group key={`stamen-${idx}`} rotation={[0, meta.angle, 0]}>
-          <group
-            ref={(el) => {
-              stamenGroupRefs.current[idx] = el
-            }}
-          >
-            <mesh
-              geometry={stamenGeometry}
-              material={meta.isPistil ? pistilMaterial : filamentMaterial}
-              renderOrder={3}
-            />
-            <mesh
-              ref={(el) => {
-                antherMeshRefs.current[idx] = el
-              }}
-              geometry={antherGeometry}
-              material={meta.isPistil ? pistilMaterial : antherMaterial}
-              position={[0, 0.78, 0.06]}
-              scale={meta.isPistil ? [0.85, 0.85, 0.85] : [1, 1, 1]}
-              renderOrder={4}
-            />
-          </group>
         </group>
       ))}
     </group>

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { sampleStemPoint } from './roseGeometry'
+import { sampleStemPoint } from './lilyGeometry'
 
 const U_STEPS = 28
 const V_STEPS = 12

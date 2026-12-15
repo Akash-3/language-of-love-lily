@@ -4,7 +4,7 @@ import {
   U_STEPS,
   V_STEPS,
   buildPetalGeometry,
-  buildRoseLayout,
+  buildLilyLayout,
   sampleStemPoint,
   buildStemGeometry,
   buildCalyxGeometry,
@@ -93,7 +93,7 @@ describe('lily tepal geometry', () => {
 
 describe('lily layout, stem, calyx and stamens', () => {
   it('arranges 6 lily tepals in two alternating whorls (3 outer, 3 inner)', () => {
-    const layout = buildRoseLayout()
+    const layout = buildLilyLayout()
     expect(layout.length).toBe(6)
 
     const outer = layout.filter((p) => !p.isInner)
@@ -110,7 +110,7 @@ describe('lily layout, stem, calyx and stamens', () => {
   })
 
   it('gives each tepal a crimson-to-blush tint with r > 0.5, r > g, r > b', () => {
-    const layout = buildRoseLayout(6)
+    const layout = buildLilyLayout(6)
     for (const p of layout) {
       expect(p.colour.r).toBeGreaterThan(0.5)
       expect(p.colour.r).toBeGreaterThan(p.colour.g)

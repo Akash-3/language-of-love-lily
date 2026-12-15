@@ -29,11 +29,11 @@ npm run preview     # serve dist/ on http://localhost:4173
 - **`src/data/languageData.json` & `src/data/phraseStream.ts`**: Verified dataset of 117 languages deterministically cycled into `22,186` phrase entries.
 - **`src/geometry/`**:
   - `petalGeometry.ts`: Parametric 3D lily tepal surfaces (`32×24` grid) with raised central midrib, longitudinal veining, ruffled margins, and `bloomFactor`-driven trumpet-to-starburst recurve.
-  - `roseGeometry.ts`: 6 alternating outer/inner lily tepal layout (`0°, 60°, 120°, 180°, 240°, 300°`), 6 arched stamens + anthers + central pistil, curved cylindrical stem, and receptacle collar.
+  - `lilyGeometry.ts`: 6 alternating outer/inner lily tepal layout (`0°, 60°, 120°, 180°, 240°, 300°`), 6 arched stamens + anthers + central pistil, curved cylindrical stem, and receptacle collar.
   - `leafGeometry.ts`: Slender, pointed, arching lily lance leaves anchored along the stem curve.
 - **`src/shaders/`**:
-  - `textAtlas.ts`: Procedural `2048×2048` (`8×16` cells) `CanvasTexture` packing all 117 languages with automatic font-size fitting.
+  - `textAtlas.ts`: Procedural `4096×4096` (`16×32` cells) `CanvasTexture` packing all 149 verified languages with automatic Unicode font fitting.
   - `petalShaders.ts` & `stemShaders.ts`: Custom GLSL shaders tiling multilingual text rows across 3D tepal, stem, and leaf UVs with crimson-to-blush and emerald-to-mint gradients, directional + rim lighting, and translucent overlap.
-  - `wordShaders.ts`: GPU-accelerated `22,186`-phrase `Points` stream sampling per-particle atlas cells during `bud` convergence and `quote` dispersal.
-- **`src/animation/roseAnimation.ts`**: Frame-rate-independent `25.7s` timeline (`bud` → `stem` → `bloom` → `quote`) with Catmull-Rom camera keyframes and zero-allocation state evaluation.
-- **`src/components/`**: `RoseScene.tsx`, `LilyPetals.tsx`, `LilyStem.tsx`, `LilyLeaves.tsx`, and `HudOverlay.tsx` with mouse/touch orbit, zoom, phase jumping, play/pause, restart, auto-rotate, and camera reset.
+  - `wordShaders.ts`: GPU-accelerated `22,186`-phrase `Points` stream sampling per-particle atlas cells during `bud` convergence, `Tulu → Odia → English` focus, and `quote` dispersal.
+- **`src/animation/lilyAnimation.ts`**: Frame-rate-independent `25.7s` timeline (`bud` → `stem` → `bloom` → `quote`) with Catmull-Rom camera keyframes and zero-allocation state evaluation.
+- **`src/components/`**: `LilyScene.tsx`, `LilyPetals.tsx`, `LilyStem.tsx`, `LilyLeaves.tsx`, and `HudOverlay.tsx` with mouse/touch orbit, zoom, phase jumping, play/pause, restart, auto-rotate, and camera reset.
