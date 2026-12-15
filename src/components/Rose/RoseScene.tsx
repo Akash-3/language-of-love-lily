@@ -58,10 +58,9 @@ function buildPhraseCloudGeometry(): THREE.BufferGeometry {
   const rand = createRng(20260214)
 
   const positions = new Float32Array(count * 3)
-  const localBlooms = new Float32Array(count * 3)
-  const tepalAngles = new Float32Array(count * 4)
-  const tepalScales = new Float32Array(count * 4)
-  const tepalOffsets = new Float32Array(count * 2)
+  const ctrlPositions = new Float32Array(count * 3)
+  const fullPositions = new Float32Array(count * 3)
+  const tepalMetas = new Float32Array(count * 4)
   const scatters = new Float32Array(count * 3)
   const phases = new Float32Array(count)
   const atlasCells = new Float32Array(count * 2)
@@ -71,7 +70,10 @@ function buildPhraseCloudGeometry(): THREE.BufferGeometry {
   const petals = buildRoseLayout(6)
   const leaves = buildLeafPlacements()
   const stemSample = new THREE.Vector3()
-  const localPos = new THREE.Vector3()
+  const pBud = new THREE.Vector3()
+  const pMid = new THREE.Vector3()
+  const pFull = new THREE.Vector3()
+  const leafPos = new THREE.Vector3()
   const totalCells = ATLAS_COLS * ATLAS_ROWS
 
   for (let i = 0; i < count; i++) {
@@ -87,29 +89,26 @@ function buildPhraseCloudGeometry(): THREE.BufferGeometry {
       const u = Math.pow(rand(), 0.78)
       const v = rand()
 
-      // Local tepal surface at bud (bloom=0) and open lily (bloom=1) via shared evaluatePetalPoint
-      evaluatePetalPoint(u, v, meta.isInner, 0.0, meta.variation, localPos)
-      positions[i3] = localPos.x
-      positions[i3 + 1] = localPos.y
-      positions[i3 + 2] = localPos.z
+      evaluatePetalPoint(u, v, meta.isInner, 0.0, meta.variation, pBud, meta.radius, meta.yOffset)
+      evaluatePetalPoint(u, v, meta.isInner, 0.5, meta.variation, pMid, meta.radius, meta.yOffset)
+      evaluatePetalPoint(u, v, meta.isInner, 1.0, meta.variation, pFull, meta.radius, meta.yOffset)
 
-      evaluatePetalPoint(u, v, meta.isInner, 1.0, meta.variation, localPos)
-      localBlooms[i3] = localPos.x
-      localBlooms[i3 + 1] = localPos.y
-      localBlooms[i3 + 2] = localPos.z
+      positions[i3] = pBud.x
+      positions[i3 + 1] = pBud.y
+      positions[i3 + 2] = pBud.z
 
-      tepalAngles[i4] = meta.angle
-      tepalAngles[i4 + 1] = meta.budTilt
-      tepalAngles[i4 + 2] = meta.tilt
-      tepalAngles[i4 + 3] = 0
+      ctrlPositions[i3] = 2 * pMid.x - 0.5 * (pBud.x + pFull.x)
+      ctrlPositions[i3 + 1] = 2 * pMid.y - 0.5 * (pBud.y + pFull.y)
+      ctrlPositions[i3 + 2] = 2 * pMid.z - 0.5 * (pBud.z + pFull.z)
 
-      tepalScales[i4] = meta.scale * 0.78
-      tepalScales[i4 + 1] = meta.scale
-      tepalScales[i4 + 2] = meta.radius * 0.35
-      tepalScales[i4 + 3] = meta.radius
+      fullPositions[i3] = pFull.x
+      fullPositions[i3 + 1] = pFull.y
+      fullPositions[i3 + 2] = pFull.z
 
-      tepalOffsets[i2] = meta.yOffset
-      tepalOffsets[i2 + 1] = meta.index
+      tepalMetas[i4] = meta.angle
+      tepalMetas[i4 + 1] = meta.scale
+      tepalMetas[i4 + 2] = meta.index
+      tepalMetas[i4 + 3] = 0
 
       colorMixes[i] = 0
       shades[i] = Math.min(1, 0.25 + 0.75 * u)
@@ -125,10 +124,13 @@ function buildPhraseCloudGeometry(): THREE.BufferGeometry {
       positions[i3] = px
       positions[i3 + 1] = py
       positions[i3 + 2] = pz
-      localBlooms[i3] = px
-      localBlooms[i3 + 1] = py
-      localBlooms[i3 + 2] = pz
-      tepalAngles[i4 + 3] = 1
+      ctrlPositions[i3] = px
+      ctrlPositions[i3 + 1] = py
+      ctrlPositions[i3 + 2] = pz
+      fullPositions[i3] = px
+      fullPositions[i3 + 1] = py
+      fullPositions[i3 + 2] = pz
+      tepalMetas[i4 + 3] = 1
       colorMixes[i] = 1
       shades[i] = t
     } else {
@@ -139,19 +141,22 @@ function buildPhraseCloudGeometry(): THREE.BufferGeometry {
       const arch = -0.22 * Math.pow(t, 1.8) + 0.05 * Math.sin(Math.PI * t)
       const crease = 0.02 * Math.abs(s) * Math.sin(Math.PI * t)
 
-      localPos
+      leafPos
         .set(0.88 * t, arch + crease, halfW * s)
         .multiplyScalar(leaf.scale)
         .applyEuler(new THREE.Euler(...leaf.rotation))
         .add(leaf.position)
 
-      positions[i3] = localPos.x
-      positions[i3 + 1] = localPos.y
-      positions[i3 + 2] = localPos.z
-      localBlooms[i3] = localPos.x
-      localBlooms[i3 + 1] = localPos.y
-      localBlooms[i3 + 2] = localPos.z
-      tepalAngles[i4 + 3] = 1
+      positions[i3] = leafPos.x
+      positions[i3 + 1] = leafPos.y
+      positions[i3 + 2] = leafPos.z
+      ctrlPositions[i3] = leafPos.x
+      ctrlPositions[i3 + 1] = leafPos.y
+      ctrlPositions[i3 + 2] = leafPos.z
+      fullPositions[i3] = leafPos.x
+      fullPositions[i3 + 1] = leafPos.y
+      fullPositions[i3 + 2] = leafPos.z
+      tepalMetas[i4 + 3] = 1
       colorMixes[i] = 1
       shades[i] = t
     }
@@ -175,10 +180,9 @@ function buildPhraseCloudGeometry(): THREE.BufferGeometry {
 
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  geometry.setAttribute('aLocalBloom', new THREE.BufferAttribute(localBlooms, 3))
-  geometry.setAttribute('aTepalAngles', new THREE.BufferAttribute(tepalAngles, 4))
-  geometry.setAttribute('aTepalScale', new THREE.BufferAttribute(tepalScales, 4))
-  geometry.setAttribute('aTepalOffset', new THREE.BufferAttribute(tepalOffsets, 2))
+  geometry.setAttribute('aCtrlPos', new THREE.BufferAttribute(ctrlPositions, 3))
+  geometry.setAttribute('aFullPos', new THREE.BufferAttribute(fullPositions, 3))
+  geometry.setAttribute('aTepalMeta', new THREE.BufferAttribute(tepalMetas, 4))
   geometry.setAttribute('aScatter', new THREE.BufferAttribute(scatters, 3))
   geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1))
   geometry.setAttribute('aAtlasCell', new THREE.BufferAttribute(atlasCells, 2))

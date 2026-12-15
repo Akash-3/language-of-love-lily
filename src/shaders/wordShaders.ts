@@ -1,10 +1,9 @@
 import * as THREE from 'three'
 
 export const WORD_PARTICLE_VERTEX_SHADER = /* glsl */ `
-  attribute vec3 aLocalBloom;
-  attribute vec4 aTepalAngles; // (metaAngle, budTilt, bloomTilt, isStemOrLeaf)
-  attribute vec4 aTepalScale;  // (budScale, bloomScale, budRadius, bloomRadius)
-  attribute vec2 aTepalOffset; // (yOffset, petalIndex)
+  attribute vec3 aCtrlPos;
+  attribute vec3 aFullPos;
+  attribute vec4 aTepalMeta; // (metaAngle, scale, petalIndex, isStemOrLeaf)
   attribute vec3 aScatter;
   attribute float aPhase;
   attribute vec2 aAtlasCell;
@@ -46,30 +45,17 @@ export const WORD_PARTICLE_VERTEX_SHADER = /* glsl */ `
     float easeB = smoothstep(0.0, 1.0, uBloom);
 
     vec3 targetPos;
-    if (aTepalAngles.w > 0.5) {
-      // Stem / lance leaves: fixed in flower space
+    if (aTepalMeta.w > 0.5) {
       targetPos = position;
     } else {
-      // Exact hinge transform matching LilyPetals.tsx scene graph bit-for-bit:
-      // 1. Interpolate local tepal point (bud -> open) and scale
-      vec3 localPt = mix(position, aLocalBloom, easeB);
-      float sc = mix(aTepalScale.x, aTepalScale.y, easeB);
-      localPt *= sc;
+      // Exact quadratic Bezier morph matching PETAL_VERTEX_SHADER + LilyPetals.tsx bit-for-bit
+      float inv = 1.0 - easeB;
+      vec3 localPt = inv * inv * position + 2.0 * inv * easeB * aCtrlPos + easeB * easeB * aFullPos;
+      localPt *= aTepalMeta.y;
 
-      // 2. Rotate around tepal X hinge with synchronized gentle breathing
-      float breathe = sin(uTime * 0.85 + aTepalOffset.y * 1.05) * 0.008 * easeB;
-      float tilt = mix(aTepalAngles.y, aTepalAngles.z, easeB) + breathe;
-      localPt = rotateX(localPt, tilt);
-
-      // 3. Translate by tepal (0, yOffset, radius) in whorl plane
-      float rad = mix(aTepalScale.z, aTepalScale.w, easeB);
-      float yOff = aTepalOffset.x * (1.0 - 0.2 * easeB);
-      localPt += vec3(0.0, yOff, rad);
-
-      // 4. Rotate around flower Y axis by meta.angle
-      localPt = rotateY(localPt, aTepalAngles.x);
-
-      // 5. Tilt flower head toward viewer and anchor to stem receptacle
+      float breathe = sin(uTime * 0.85 + aTepalMeta.z * 1.05) * 0.008 * easeB;
+      localPt = rotateX(localPt, breathe);
+      localPt = rotateY(localPt, aTepalMeta.x);
       targetPos = rotateX(localPt, uHeadTiltX) + uHeadOrigin;
     }
 

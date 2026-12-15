@@ -29,7 +29,7 @@ export const LilyPetals: React.FC<LilyPetalsProps> = ({ atlas, bloomRef, opacity
   const petals = useMemo(() => buildRoseLayout(6), [])
   const stamens = useMemo<StamenMeta[]>(() => buildStamenLayout(), [])
 
-  // One geometry per tepal using the shared parametric surface + per-tepal organic variation
+  // One geometry per tepal using the shared C2 parametric surface + per-tepal organic variation
   const petalGeometries = useMemo(
     () =>
       petals.map((meta) =>
@@ -37,6 +37,8 @@ export const LilyPetals: React.FC<LilyPetalsProps> = ({ atlas, bloomRef, opacity
           bloomFactor: 1,
           isInner: meta.isInner,
           variation: meta.variation,
+          radiusOffset: meta.radius,
+          yOffset: meta.yOffset,
         })
       ),
     [petals]
@@ -147,14 +149,10 @@ export const LilyPetals: React.FC<LilyPetalsProps> = ({ atlas, bloomRef, opacity
 
       const mesh = petalMeshRefs.current[i]
       if (mesh) {
-        const currentTilt = THREE.MathUtils.lerp(meta.budTilt, meta.tilt, easedBloom)
-        const currentRadius = THREE.MathUtils.lerp(meta.radius * 0.35, meta.radius, easedBloom)
-        const currentScale = THREE.MathUtils.lerp(meta.scale * 0.78, meta.scale, easedBloom)
         const breathe = Math.sin(t * 0.85 + meta.index * 1.05) * 0.008 * easedBloom
-
-        mesh.rotation.x = currentTilt + breathe
-        mesh.position.set(0, meta.yOffset * (1 - 0.2 * easedBloom), currentRadius)
-        mesh.scale.setScalar(currentScale)
+        mesh.rotation.x = breathe
+        mesh.position.set(0, 0, 0)
+        mesh.scale.setScalar(meta.scale)
       }
     }
 

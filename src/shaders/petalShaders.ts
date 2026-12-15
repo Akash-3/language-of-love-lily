@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 
 export const PETAL_VERTEX_SHADER = /* glsl */ `
+  attribute vec3 aBudPos;
+  attribute vec3 aCtrlPos;
+
   uniform float uTime;
   uniform float uBloom;
 
@@ -10,10 +13,12 @@ export const PETAL_VERTEX_SHADER = /* glsl */ `
 
   void main() {
     vUv = uv;
-    vec3 pos = position;
+    float b = clamp(uBloom, 0.0, 1.0);
+    float inv = 1.0 - b;
+    vec3 pos = inv * inv * aBudPos + 2.0 * inv * b * aCtrlPos + b * b * position;
 
     // Subtle, restrained organic tip wave proportional to bloom progress
-    float wave = sin(uTime * 0.9 + pos.y * 3.8 + pos.x * 2.5) * 0.005 * uBloom;
+    float wave = sin(uTime * 0.9 + pos.y * 3.8 + pos.x * 2.5) * 0.004 * b;
     pos.z += wave * smoothstep(0.35, 1.0, uv.y);
 
     vec4 world = modelMatrix * vec4(pos, 1.0);

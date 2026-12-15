@@ -30,27 +30,27 @@ const BLUSH_COLOUR = new THREE.Color('#f8b8d0')
 
 // Restrained botanical asymmetry across the 6 tepals
 const OUTER_VARIATIONS: readonly PetalVariation[] = [
-  { lengthScale: 1.0, widthScale: 1.0, recurveScale: 1.0, twist: 0.012 },
-  { lengthScale: 0.96, widthScale: 1.03, recurveScale: 1.08, twist: -0.01 },
-  { lengthScale: 1.03, widthScale: 0.97, recurveScale: 0.94, twist: 0.008 },
+  { lengthScale: 1.0, widthScale: 1.0, recurveScale: 1.0, baseTiltOffset: 0.0, twist: 0.01 },
+  { lengthScale: 0.96, widthScale: 1.03, recurveScale: 1.06, baseTiltOffset: 0.03, twist: -0.01 },
+  { lengthScale: 1.03, widthScale: 0.97, recurveScale: 0.95, baseTiltOffset: -0.02, twist: 0.008 },
 ]
 const INNER_VARIATIONS: readonly PetalVariation[] = [
-  { lengthScale: 1.02, widthScale: 1.0, recurveScale: 0.95, twist: -0.01 },
-  { lengthScale: 0.98, widthScale: 1.04, recurveScale: 1.05, twist: 0.012 },
-  { lengthScale: 1.01, widthScale: 0.98, recurveScale: 1.0, twist: -0.006 },
+  { lengthScale: 1.02, widthScale: 1.0, recurveScale: 0.96, baseTiltOffset: -0.02, twist: -0.01 },
+  { lengthScale: 0.98, widthScale: 1.03, recurveScale: 1.05, baseTiltOffset: 0.02, twist: 0.01 },
+  { lengthScale: 1.01, widthScale: 0.98, recurveScale: 1.0, baseTiltOffset: 0.0, twist: -0.006 },
 ]
 
 /**
  * Build the 6-tepal Stargazer lily (Lilium) perianth layout in two alternating whorls:
  * 3 outer sepals near 0, 2pi/3, 4pi/3 and 3 inner tepals near pi/3, pi, 5pi/3,
- * with restrained organic variations in angle, tilt, scale, and curvature.
+ * separated vertically and radially so mid-sections and tips never collide.
  */
 export function buildRoseLayout(tepalCount = 6): PetalMeta[] {
   const petals: PetalMeta[] = []
   const outerCount = Math.ceil(tepalCount / 2)
   const innerCount = Math.floor(tepalCount / 2)
 
-  // Outer whorl (sepals)
+  // Outer whorl (sepals): lower attachment, slightly further out, stronger downward recurve
   for (let i = 0; i < outerCount; i++) {
     const angleJitter = (i - 1) * 0.035
     const angle = (i / Math.max(1, outerCount)) * Math.PI * 2 + angleJitter
@@ -60,10 +60,10 @@ export function buildRoseLayout(tepalCount = 6): PetalMeta[] {
     petals.push({
       index: i,
       angle,
-      radius: 0.048 + i * 0.004,
-      yOffset: -0.012,
-      scale: 1.03 + (i === 2 ? 0.03 : 0),
-      tilt: 1.38 + (i - 1) * 0.045,
+      radius: 0.052 + i * 0.003,
+      yOffset: -0.015,
+      scale: 1.0 + (i === 2 ? 0.02 : 0),
+      tilt: 1.38 + (i - 1) * 0.04,
       budTilt: 0.14,
       curl: 0.35,
       colour,
@@ -72,7 +72,7 @@ export function buildRoseLayout(tepalCount = 6): PetalMeta[] {
     })
   }
 
-  // Inner whorl (petals)
+  // Inner whorl (petals): higher attachment, tighter radius, broader & slightly more upright arch
   for (let i = 0; i < innerCount; i++) {
     const angleJitter = (1 - i) * 0.03
     const angle = ((i + 0.5) / Math.max(1, innerCount)) * Math.PI * 2 + angleJitter
@@ -82,10 +82,10 @@ export function buildRoseLayout(tepalCount = 6): PetalMeta[] {
     petals.push({
       index: outerCount + i,
       angle,
-      radius: 0.034 + i * 0.004,
-      yOffset: 0.004,
-      scale: 1.1 + (i === 0 ? 0.025 : 0),
-      tilt: 1.16 + (1 - i) * 0.04,
+      radius: 0.028 + i * 0.003,
+      yOffset: 0.025,
+      scale: 1.04 + (i === 0 ? 0.02 : 0),
+      tilt: 1.16 + (1 - i) * 0.035,
       budTilt: 0.08,
       curl: 0.42,
       colour,
