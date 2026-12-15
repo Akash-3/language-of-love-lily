@@ -104,9 +104,9 @@ export const WORD_PARTICLE_VERTEX_SHADER = /* glsl */ `
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float baseSize = mode > 1.5 ? (aColorMix > 2.5 ? 15.0 : 12.0) : mix(18.0, 68.0, isFocused);
+    float baseSize = mode > 1.5 ? (aColorMix > 2.5 ? 15.0 : 12.0) : mix(18.0, 28.0, isFocused);
     float sizeVar = mix(0.82 + 0.32 * aShade, 1.0, isFocused);
-    gl_PointSize = clamp((baseSize * sizeVar * uPixelRatio) / max(-mvPosition.z, 0.35), 4.0, 96.0);
+    gl_PointSize = clamp((baseSize * sizeVar * uPixelRatio) / max(-mvPosition.z, 0.35), 4.0, 36.0);
   }
 `
 

@@ -17,6 +17,21 @@ const UNICODE_FONT_STACK =
   '"Nirmala UI", "Noto Sans", "Segoe UI", "Noto Sans Odia", "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans Arabic", "Noto Sans Hebrew", "Noto Sans Ethiopic", "Segoe UI Emoji", Arial, sans-serif'
 
 /**
+ * Estimate rendered glyph width/height in normalized [0, 1] cell coordinates
+ * matching the font sizing used in `createMultilingualTextAtlas`.
+ */
+export function getPhraseCellBounds(text: string): { widthRatio: number; heightRatio: number } {
+  let fontSize = 50
+  if (text.length > 14) fontSize = 38
+  if (text.length > 20) fontSize = 30
+  const approxWidth = Math.min(CELL_W - 20, text.length * fontSize * 0.54)
+  return {
+    widthRatio: Math.max(0.25, approxWidth / CELL_W),
+    heightRatio: Math.max(0.25, (fontSize * 1.2) / CELL_H),
+  }
+}
+
+/**
  * Return the (u, v) bottom-left origin of the atlas cell for a given phrase index
  * (matching Three.js CanvasTexture flipY = true).
  */

@@ -25,7 +25,9 @@ import {
   ATLAS_ROWS,
   createMultilingualTextAtlas,
   getAtlasCellUv,
+  getPhraseCellBounds,
 } from '../../shaders/textAtlas'
+import languageData from '../../data/languageData.json'
 import { createWordStreamMaterial } from '../../shaders/wordShaders'
 import { LilyLeaves } from '../Leaves/LilyLeaves'
 import { LilyPetals } from '../Petals/LilyPetals'
@@ -83,18 +85,6 @@ interface ClusterAnchor {
   halfHeight: number
 }
 
-const PRIORITY_GRID_COLS = 3
-const PRIORITY_GRID_ROWS = 2
-const PRIORITY_GRID_COUNT = PRIORITY_GRID_COLS * PRIORITY_GRID_ROWS // 6 clean non-overlapping phrases per cluster
-
-function getPriorityGridUv(spec: LanguageClusterSpec, slot: number): [number, number] {
-  const col = slot % PRIORITY_GRID_COLS
-  const row = Math.floor(slot / PRIORITY_GRID_COLS)
-  const u = Math.min(0.92, Math.max(0.18, spec.uCenter + (row - 0.5) * 0.14))
-  const v = Math.min(0.88, Math.max(0.12, spec.vCenter + (col - 1) * 0.24))
-  return [u, v]
-}
-
 function buildClusterAnchors(): Record<'tulu' | 'odia' | 'english', ClusterAnchor> {
   const petals = buildLilyLayout(6)
   const headOrigin = sampleStemPoint(1)
@@ -107,18 +97,6 @@ function buildClusterAnchors(): Record<'tulu' | 'odia' | 'english', ClusterAncho
   const anchors = {} as Record<'tulu' | 'odia' | 'english', ClusterAnchor>
   for (const spec of LANGUAGE_CLUSTERS) {
     const meta = petals[spec.petalIndex]
-    const box = new THREE.Box3()
-    for (let slot = 0; slot < PRIORITY_GRID_COUNT; slot++) {
-      const [u, v] = getPriorityGridUv(spec, slot)
-      const pt = transformPoint(
-        evaluatePetalPoint(u, v, meta.isInner, 1.0, meta.variation, new THREE.Vector3(), meta.radius, meta.yOffset),
-        meta
-      )
-      box.expandByPoint(pt)
-    }
-
-    const center = box.getCenter(new THREE.Vector3())
-    const size = box.getSize(new THREE.Vector3())
     const p0 = transformPoint(
       evaluatePetalPoint(spec.uCenter, spec.vCenter, meta.isInner, 1.0, meta.variation, new THREE.Vector3(), meta.radius, meta.yOffset),
       meta
@@ -134,11 +112,17 @@ function buildClusterAnchors(): Record<'tulu' | 'odia' | 'english', ClusterAncho
     const normal = new THREE.Vector3().crossVectors(pv.sub(p0), pu.sub(p0)).normalize()
     if (normal.y < 0.15 && p0.dot(normal) < 0) normal.negate()
 
+    // Derive world-space phrase bounds from the actual rendered glyph dimensions in the atlas cell
+    const entry = languageData[spec.langIndex]
+    const glyphBounds = getPhraseCellBounds(entry?.text ?? '')
+    const spriteWorldW = 0.095 * glyphBounds.widthRatio
+    const spriteWorldH = 0.048 * glyphBounds.heightRatio
+
     anchors[spec.id] = {
-      localPos: center,
+      localPos: p0,
       localNormal: normal,
-      halfWidth: Math.max(0.16, Math.hypot(size.x, size.z) * 0.5 + 0.08),
-      halfHeight: Math.max(0.12, size.y * 0.5 + 0.08),
+      halfWidth: Math.max(0.08, spriteWorldW * 0.5 + 0.045),
+      halfHeight: Math.max(0.05, spriteWorldH * 0.5 + 0.035),
     }
   }
   return anchors
@@ -195,8 +179,8 @@ function buildPhraseCloudGeometry(): THREE.BufferGeometry {
     fullPositions[i3 + 2] = pFull.z
   }
 
-  const CLUSTER_SIZE = PRIORITY_GRID_COUNT
-  const PRIORITY_CLUSTER_END = CLUSTER_SIZE * LANGUAGE_CLUSTERS.length
+  // Exactly ONE cinematic phrase instance per priority language (Tulu, Odia, English)
+  const PRIORITY_CLUSTER_END = LANGUAGE_CLUSTERS.length
 
   for (let i = 0; i < count; i++) {
     const i2 = i * 2
@@ -205,12 +189,10 @@ function buildPhraseCloudGeometry(): THREE.BufferGeometry {
     priorityIds[i] = -1
 
     if (i < PRIORITY_CLUSTER_END) {
-      // Spatially coherent, non-overlapping 3x2 grid for Tulu (0), Odia (1), and English (2)
-      const clusterIdx = Math.floor(i / CLUSTER_SIZE)
-      const slot = i % CLUSTER_SIZE
-      const spec = LANGUAGE_CLUSTERS[clusterIdx]
+      const spec = LANGUAGE_CLUSTERS[i]
       const meta = petals[spec.petalIndex]
-      const [u, v] = getPriorityGridUv(spec, slot)
+      const u = spec.uCenter
+      const v = spec.vCenter
 
       evaluatePetalPoint(u, v, meta.isInner, 0.0, meta.variation, pBud, meta.radius, meta.yOffset)
       evaluatePetalPoint(u, v, meta.isInner, 0.5, meta.variation, pMid, meta.radius, meta.yOffset)
@@ -394,7 +376,7 @@ function buildPhraseCloudGeometry(): THREE.BufferGeometry {
     phases[i] = rand()
 
     if (i < PRIORITY_CLUSTER_END) {
-      const spec = LANGUAGE_CLUSTERS[Math.floor(i / CLUSTER_SIZE)]
+      const spec = LANGUAGE_CLUSTERS[i]
       const [cu, cv] = getAtlasCellUv(spec.langIndex)
       atlasCells[i2] = cu
       atlasCells[i2 + 1] = cv
@@ -539,7 +521,7 @@ const LilyExperience: React.FC<LilyExperienceProps> = ({
           anchor.halfHeight / Math.tan(fovV * 0.5),
           anchor.halfWidth / Math.tan(fovH * 0.5)
         ) * 1.45
-        const safeDist = THREE.MathUtils.clamp(fitDist, 0.56, 1.35)
+        const safeDist = THREE.MathUtils.clamp(fitDist, 0.42, 0.95)
 
         focusPosVec.current.copy(focusTargetVec.current).addScaledVector(focusNormalVec.current, safeDist)
 
