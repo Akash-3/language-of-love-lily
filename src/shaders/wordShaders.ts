@@ -92,21 +92,23 @@ export const WORD_PARTICLE_VERTEX_SHADER = /* glsl */ `
 
     vec3 pos = mix(swirledScatter, targetPos + disperseOffset, easeC);
 
-    // Reproductive centre gradually reveals as the bud opens, and stays crisp & legible
-    float isFocused = (uFocusIndex > -0.5 && aPriorityId > -0.5 && abs(aPriorityId - uFocusIndex) < 0.25) ? 1.0 : 0.0;
+    // Keep all 22,186 particles at natural fine-grained scale (no flat billboard stickers);
+    // soften particles slightly during active focus so the curved petal surface phrase reads clearly.
+    float hasFocus = uFocusIndex > -0.5 ? 1.0 : 0.0;
+    float isFocused = (hasFocus > 0.5 && aPriorityId > -0.5 && abs(aPriorityId - uFocusIndex) < 0.25) ? 1.0 : 0.0;
     vFocused = isFocused;
 
-    float centreReveal = mix(0.25, 0.85, smoothstep(0.08, 0.55, easeB));
-    float tepalAlpha = mix(0.84, mix(0.26, 0.96, isFocused), easeB);
+    float centreReveal = mix(0.25, 0.85, smoothstep(0.08, 0.55, easeB)) * mix(1.0, 0.55, hasFocus);
+    float tepalAlpha = mix(0.84, 0.26, easeB) * mix(1.0, 0.45, hasFocus);
     float baseAlpha = (mode > 1.5 ? centreReveal : tepalAlpha) * (1.0 - 0.85 * uDisperse);
     vAlpha = baseAlpha * smoothstep(0.0, 0.15, easeC + 0.15);
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float baseSize = mode > 1.5 ? (aColorMix > 2.5 ? 15.0 : 12.0) : mix(18.0, 28.0, isFocused);
-    float sizeVar = mix(0.82 + 0.32 * aShade, 1.0, isFocused);
-    gl_PointSize = clamp((baseSize * sizeVar * uPixelRatio) / max(-mvPosition.z, 0.35), 4.0, 36.0);
+    float baseSize = mode > 1.5 ? (aColorMix > 2.5 ? 15.0 : 12.0) : 16.0;
+    float sizeVar = 0.82 + 0.32 * aShade;
+    gl_PointSize = clamp((baseSize * sizeVar * uPixelRatio) / max(-mvPosition.z, 0.25), 3.2, 24.0);
   }
 `
 

@@ -36,6 +36,9 @@ export const PETAL_FRAGMENT_SHADER = /* glsl */ `
   uniform float uOpacity;
   uniform float uSeed;
   uniform vec3 uBaseColor;
+  uniform vec2 uFocusCell;
+  uniform vec2 uFocusCenter;
+  uniform float uFocusIntensity;
 
   varying vec2 vUv;
   varying vec3 vNormal;
@@ -54,6 +57,21 @@ export const PETAL_FRAGMENT_SHADER = /* glsl */ `
       vUv.y * 6.2 + uSeed * 0.19
     );
     vec4 tex = texture2D(uAtlas, tiledUv);
+
+    // Surface-conforming focus phrase mapped directly onto the 3D petal UVs (2:1 cell aspect)
+    float focusMask = 0.0;
+    vec4 focusTex = vec4(0.0);
+    if (uFocusIntensity > 0.01) {
+      vec2 span = vec2(0.56, 0.11);
+      vec2 localUv = (vUv - (uFocusCenter - span * 0.5)) / span;
+      if (localUv.x >= 0.0 && localUv.x <= 1.0 && localUv.y >= 0.0 && localUv.y <= 1.0) {
+        vec2 focusAtlasUv = uFocusCell + vec2((1.0 - localUv.x) / 16.0, localUv.y / 32.0);
+        focusTex = texture2D(uAtlas, focusAtlasUv);
+        float edgeFade = smoothstep(0.0, 0.10, localUv.x) * (1.0 - smoothstep(0.90, 1.0, localUv.x))
+                       * smoothstep(0.0, 0.14, localUv.y) * (1.0 - smoothstep(0.86, 1.0, localUv.y));
+        focusMask = edgeFade * uFocusIntensity;
+      }
+    }
 
     vec3 n = normalize(gl_FrontFacing ? vNormal : -vNormal);
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
@@ -92,9 +110,12 @@ export const PETAL_FRAGMENT_SHADER = /* glsl */ `
     float lighting = 0.78 + 0.52 * ndl + 0.25 * fill;
     vec3 textColor = petalHue * lighting + blushMargin * rim * 0.38;
 
-    float glyphAlpha = smoothstep(0.06, 0.36, tex.a);
+    float baseGlyph = smoothstep(0.06, 0.36, tex.a);
+    float focusGlyph = smoothstep(0.08, 0.42, focusTex.a);
+    float glyphAlpha = mix(baseGlyph * (1.0 - 0.72 * focusMask), max(baseGlyph * 0.18, focusGlyph), focusMask);
+    vec3 activeTextColor = mix(textColor, mix(textColor, blushMargin * 1.08, 0.45), focusMask * focusGlyph);
     float alpha = mix(0.24, 0.98, glyphAlpha) * uOpacity;
-    vec3 finalColor = mix(mix(petalHue, deepThroat, 0.45) * 0.75, textColor, glyphAlpha);
+    vec3 finalColor = mix(mix(petalHue, deepThroat, 0.45) * 0.75, activeTextColor, glyphAlpha);
 
     if (alpha < 0.01) discard;
     gl_FragColor = vec4(finalColor, alpha);
@@ -113,6 +134,9 @@ export function createPetalShaderMaterial(
       uOpacity: { value: 1 },
       uSeed: { value: options.seed ?? 0 },
       uBaseColor: { value: options.color ?? new THREE.Color('#e65c8a') },
+      uFocusCell: { value: new THREE.Vector2(0, 0) },
+      uFocusCenter: { value: new THREE.Vector2(0.5, 0.56) },
+      uFocusIntensity: { value: 0 },
     },
     vertexShader: PETAL_VERTEX_SHADER,
     fragmentShader: PETAL_FRAGMENT_SHADER,

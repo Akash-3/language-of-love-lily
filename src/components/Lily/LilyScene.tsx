@@ -7,6 +7,7 @@ import {
   evaluateAnimation,
   REEL_DURATION,
   type AnimationState,
+  type FocusLanguage,
 } from '../../animation/lilyAnimation'
 import buildPhraseStream, { TOTAL_TARGET_PHRASES } from '../../data/phraseStream'
 import {
@@ -73,9 +74,9 @@ interface LanguageClusterSpec {
 }
 
 const LANGUAGE_CLUSTERS: readonly LanguageClusterSpec[] = [
-  { id: 'tulu', priorityIndex: 0, langIndex: 0, petalIndex: 1, uCenter: 0.56, vCenter: 0.50 },
-  { id: 'odia', priorityIndex: 1, langIndex: 1, petalIndex: 4, uCenter: 0.60, vCenter: 0.52 },
-  { id: 'english', priorityIndex: 2, langIndex: 2, petalIndex: 2, uCenter: 0.56, vCenter: 0.50 },
+  { id: 'tulu', priorityIndex: 0, langIndex: 0, petalIndex: 1, uCenter: 0.62, vCenter: 0.50 },
+  { id: 'odia', priorityIndex: 1, langIndex: 1, petalIndex: 4, uCenter: 0.64, vCenter: 0.52 },
+  { id: 'english', priorityIndex: 2, langIndex: 2, petalIndex: 2, uCenter: 0.62, vCenter: 0.50 },
 ]
 
 interface ClusterAnchor {
@@ -115,14 +116,14 @@ function buildClusterAnchors(): Record<'tulu' | 'odia' | 'english', ClusterAncho
     // Derive world-space phrase bounds from the actual rendered glyph dimensions in the atlas cell
     const entry = languageData[spec.langIndex]
     const glyphBounds = getPhraseCellBounds(entry?.text ?? '')
-    const spriteWorldW = 0.095 * glyphBounds.widthRatio
-    const spriteWorldH = 0.048 * glyphBounds.heightRatio
+    const spriteWorldW = 0.24 * glyphBounds.widthRatio
+    const spriteWorldH = 0.12 * glyphBounds.heightRatio
 
     anchors[spec.id] = {
       localPos: p0,
       localNormal: normal,
-      halfWidth: Math.max(0.08, spriteWorldW * 0.5 + 0.045),
-      halfHeight: Math.max(0.05, spriteWorldH * 0.5 + 0.035),
+      halfWidth: Math.max(0.06, spriteWorldW * 0.5 + 0.018),
+      halfHeight: Math.max(0.035, spriteWorldH * 0.5 + 0.014),
     }
   }
   return anchors
@@ -433,6 +434,8 @@ const LilyExperience: React.FC<LilyExperienceProps> = ({
   const bloomRef = useRef<number>(0)
   const stemRevealRef = useRef<number>(0)
   const petalOpacityRef = useRef<number>(0)
+  const focusLanguageRef = useRef<FocusLanguage | null>(null)
+  const focusBlendRef = useRef<number>(0)
   const clusterAnchors = useMemo(() => buildClusterAnchors(), [])
   const focusPosVec = useRef(new THREE.Vector3())
   const focusTargetVec = useRef(new THREE.Vector3())
@@ -480,6 +483,8 @@ const LilyExperience: React.FC<LilyExperienceProps> = ({
     stemRevealRef.current = state.stemReveal
     petalOpacityRef.current =
       smoothstep(0.12, 0.82, state.converge) * (1 - state.disperse * 0.85)
+    focusLanguageRef.current = state.focusLanguage
+    focusBlendRef.current = state.focusBlend
 
     // Update word cloud shader uniforms
     cloudMaterial.uniforms.uTime.value = clock.getElapsedTime()
@@ -513,15 +518,15 @@ const LilyExperience: React.FC<LilyExperienceProps> = ({
         focusTargetVec.current.copy(anchor.localPos).applyAxisAngle(yAxisVec.current, state.flowerRotationY)
         focusNormalVec.current.copy(anchor.localNormal).applyAxisAngle(yAxisVec.current, state.flowerRotationY)
 
-        // Fit camera distance dynamically to the complete phrase bounding box using camera FOV & aspect
+        // Fit camera distance tightly to the complete phrase bounds using camera FOV & aspect
         const persp = camera as THREE.PerspectiveCamera
         const fovV = THREE.MathUtils.degToRad(persp.fov || 42)
         const fovH = 2 * Math.atan(Math.tan(fovV * 0.5) * (persp.aspect || 1.6))
         const fitDist = Math.max(
           anchor.halfHeight / Math.tan(fovV * 0.5),
           anchor.halfWidth / Math.tan(fovH * 0.5)
-        ) * 1.45
-        const safeDist = THREE.MathUtils.clamp(fitDist, 0.42, 0.95)
+        ) * 1.18
+        const safeDist = THREE.MathUtils.clamp(fitDist, 0.20, 0.48)
 
         focusPosVec.current.copy(focusTargetVec.current).addScaledVector(focusNormalVec.current, safeDist)
 
@@ -570,14 +575,20 @@ const LilyExperience: React.FC<LilyExperienceProps> = ({
         <points geometry={cloudGeometry} material={cloudMaterial} frustumCulled={false} />
         <LilyStem atlas={atlas} stemRevealRef={stemRevealRef} bloomRef={bloomRef} />
         <LilyLeaves atlas={atlas} stemRevealRef={stemRevealRef} bloomRef={bloomRef} />
-        <LilyPetals atlas={atlas} bloomRef={bloomRef} opacityRef={petalOpacityRef} />
+        <LilyPetals
+          atlas={atlas}
+          bloomRef={bloomRef}
+          opacityRef={petalOpacityRef}
+          focusLanguageRef={focusLanguageRef}
+          focusBlendRef={focusBlendRef}
+        />
       </group>
 
       <OrbitControls
         ref={controlsRef}
         enableDamping
         dampingFactor={0.06}
-        minDistance={0.55}
+        minDistance={0.16}
         maxDistance={7.5}
         autoRotate={autoRotate && !isPlaying}
         autoRotateSpeed={0.8}
@@ -593,7 +604,7 @@ export const LilyScene: React.FC<LilySceneProps> = (props) => {
   return (
     <Canvas
       dpr={[1, 2]}
-      camera={{ position: DEFAULT_CAMERA_POS, fov: 42, near: 0.1, far: 50 }}
+      camera={{ position: DEFAULT_CAMERA_POS, fov: 42, near: 0.02, far: 50 }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
     >
       <LilyExperience {...props} />
