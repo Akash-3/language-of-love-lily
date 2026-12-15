@@ -62,11 +62,11 @@ export function samplePhraseGlyphParticles(
 
   ctx.clearRect(0, 0, w, h)
   let fontSize = 68
-  ctx.font = `700 ${fontSize}px ${UNICODE_FONT_STACK}`
+  ctx.font = `500 ${fontSize}px ${UNICODE_FONT_STACK}`
   const measured = ctx.measureText(text).width
   if (measured > w - 32 && measured > 0) {
     fontSize = Math.max(24, Math.floor(fontSize * ((w - 32) / measured)))
-    ctx.font = `700 ${fontSize}px ${UNICODE_FONT_STACK}`
+    ctx.font = `500 ${fontSize}px ${UNICODE_FONT_STACK}`
   }
   ctx.fillStyle = '#ffffff'
   ctx.textAlign = 'center'
@@ -75,10 +75,10 @@ export function samplePhraseGlyphParticles(
 
   const data = ctx.getImageData(0, 0, w, h).data
   const hits: { nx: number; ny: number }[] = []
-  for (let y = 0; y < h; y += 2) {
-    for (let x = 0; x < w; x += 2) {
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
       const a = data[(y * w + x) * 4 + 3]
-      if (a > 96) {
+      if (a > 128) {
         hits.push({
           nx: x / w - 0.5,
           ny: 0.5 - y / h,
@@ -91,9 +91,13 @@ export function samplePhraseGlyphParticles(
     return [{ nx: 0, ny: 0 }]
   }
 
+  // Stratified golden-ratio permutation across glyph pixels so thin curves and diacritics
+  // (especially Odia vowel loops) are sampled evenly without horizontal scanline clumping.
   const sampled: { nx: number; ny: number }[] = []
+  const phi = 0.6180339887498949
   for (let i = 0; i < targetCount; i++) {
-    const idx = Math.floor((i * hits.length) / targetCount) % hits.length
+    const t = ((i + 0.5) * phi) % 1
+    const idx = Math.floor(t * hits.length) % hits.length
     sampled.push(hits[idx])
   }
   return sampled

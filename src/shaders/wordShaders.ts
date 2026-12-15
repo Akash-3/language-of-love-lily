@@ -98,18 +98,18 @@ export const WORD_PARTICLE_VERTEX_SHADER = /* glsl */ `
     float isFocused = (hasFocus > 0.5 && aPriorityId > -0.5 && abs(aPriorityId - uFocusIndex) < 0.25) ? 1.0 : 0.0;
     vFocused = isFocused;
 
-    float centreReveal = mix(0.25, 0.85, smoothstep(0.08, 0.55, easeB)) * mix(1.0, 0.55, hasFocus);
-    float tepalAlpha = mix(0.84, 0.26, easeB) * mix(1.0, 0.45, hasFocus);
-    float focusedOrTepal = mix(tepalAlpha, 0.94, isFocused);
+    float centreReveal = mix(0.25, 0.85, smoothstep(0.08, 0.55, easeB)) * mix(1.0, 0.65, hasFocus);
+    float tepalAlpha = mix(0.84, 0.26, easeB) * mix(1.0, 0.36, hasFocus);
+    float focusedOrTepal = mix(tepalAlpha, 0.88, isFocused);
     float baseAlpha = (mode > 1.5 ? centreReveal : focusedOrTepal) * (1.0 - 0.85 * uDisperse);
     vAlpha = baseAlpha * smoothstep(0.0, 0.15, easeC + 0.15);
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float baseSize = mode > 1.5 ? (aColorMix > 2.5 ? 15.0 : 12.0) : mix(15.0, 6.6, isFocused);
+    float baseSize = mode > 1.5 ? (aColorMix > 2.5 ? 15.0 : 12.0) : mix(15.0, 2.3, isFocused);
     float sizeVar = mix(0.82 + 0.32 * aShade, 1.0, isFocused);
-    gl_PointSize = clamp((baseSize * sizeVar * uPixelRatio) / max(-mvPosition.z, 0.20), 2.2, mix(24.0, 11.0, isFocused));
+    gl_PointSize = clamp((baseSize * sizeVar * uPixelRatio) / max(-mvPosition.z, 0.20), 1.4, mix(24.0, 3.6, isFocused));
   }
 `
 
@@ -138,15 +138,15 @@ export const WORD_PARTICLE_FRAGMENT_SHADER = /* glsl */ `
 
     // For focused glyph-stroke particles, blend micro-text with a soft circular particle core
     // so individual strokes trace readable letters directly on the curved 3D petal surface.
-    float radialDot = smoothstep(0.46, 0.14, length(gl_PointCoord - vec2(0.5)));
+    float radialDot = smoothstep(0.45, 0.12, length(gl_PointCoord - vec2(0.5)));
     float alphaShape = mix(texAlpha, radialDot, vFocused);
     if (alphaShape < 0.14) discard;
 
     vec3 color;
     if (vColorMix < 0.5) {
-      // Stargazer rose/blush tepals (crisp luminous ivory-white for focused glyph particles)
+      // Stargazer rose/blush tepals (delicate rose-ivory for focused glyph particles)
       vec3 baseRose = mix(vec3(0.76, 0.14, 0.40), vec3(0.99, 0.76, 0.87), vShade);
-      color = mix(baseRose, vec3(1.0, 0.97, 0.99), vFocused);
+      color = mix(baseRose, vec3(1.0, 0.92, 0.96), vFocused);
     } else if (vColorMix < 1.5) {
       // Emerald stem & lance leaves
       color = mix(vec3(0.18, 0.68, 0.38), vec3(0.55, 0.94, 0.68), vShade);
