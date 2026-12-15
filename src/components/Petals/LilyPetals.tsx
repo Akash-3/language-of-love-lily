@@ -8,21 +8,11 @@ import {
   sampleStemPoint,
 } from '../../geometry'
 import { createPetalShaderMaterial } from '../../shaders/petalShaders'
-import { getAtlasCellUv } from '../../shaders/textAtlas'
-import type { FocusLanguage } from '../../animation/lilyAnimation'
 
 export interface LilyPetalsProps {
   atlas: THREE.CanvasTexture
   bloomRef: React.MutableRefObject<number>
   opacityRef: React.MutableRefObject<number>
-  focusLanguageRef: React.MutableRefObject<FocusLanguage | null>
-  focusBlendRef: React.MutableRefObject<number>
-}
-
-const FOCUS_PETAL_MAP: Record<FocusLanguage, { petalIdx: number; langIdx: number; uCenter: number }> = {
-  tulu: { petalIdx: 1, langIdx: 0, uCenter: 0.62 },
-  odia: { petalIdx: 4, langIdx: 1, uCenter: 0.64 },
-  english: { petalIdx: 2, langIdx: 2, uCenter: 0.62 },
 }
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -30,13 +20,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t)
 }
 
-export const LilyPetals: React.FC<LilyPetalsProps> = ({
-  atlas,
-  bloomRef,
-  opacityRef,
-  focusLanguageRef,
-  focusBlendRef,
-}) => {
+export const LilyPetals: React.FC<LilyPetalsProps> = ({ atlas, bloomRef, opacityRef }) => {
   const headOrigin = useMemo(() => sampleStemPoint(1), [])
   const petals = useMemo(() => buildLilyLayout(6), [])
 
@@ -81,10 +65,6 @@ export const LilyPetals: React.FC<LilyPetalsProps> = ({
     const opacity = Math.max(0, Math.min(1, opacityRef.current))
     const easedBloom = smoothstep(0, 1, bloom)
 
-    const focusLang = focusLanguageRef.current
-    const focusBlend = Math.max(0, Math.min(1, focusBlendRef.current))
-    const activeSpec = focusLang ? FOCUS_PETAL_MAP[focusLang] : null
-
     // Animate the 6 lily tepals with exact hinge math matching wordShaders.ts
     for (let i = 0; i < petals.length; i++) {
       const meta = petals[i]
@@ -93,14 +73,6 @@ export const LilyPetals: React.FC<LilyPetalsProps> = ({
         mat.uniforms.uTime.value = t
         mat.uniforms.uBloom.value = easedBloom
         mat.uniforms.uOpacity.value = opacity
-        if (activeSpec && activeSpec.petalIdx === i) {
-          const [cu, cv] = getAtlasCellUv(activeSpec.langIdx)
-          mat.uniforms.uFocusCell.value.set(cu, cv)
-          mat.uniforms.uFocusCenter.value.set(0.5, activeSpec.uCenter)
-          mat.uniforms.uFocusIntensity.value = focusBlend
-        } else {
-          mat.uniforms.uFocusIntensity.value = 0
-        }
       }
 
       const mesh = petalMeshRefs.current[i]
@@ -115,7 +87,7 @@ export const LilyPetals: React.FC<LilyPetalsProps> = ({
 
   return (
     <group position={[headOrigin.x, headOrigin.y, headOrigin.z]} rotation={[HEAD_TILT_X, 0, 0]}>
-      {/* 6 Lily Tepals (3 outer + 3 inner); reproductive centre is rendered purely from "I love you" particles */}
+      {/* 6 Lily Tepals (3 outer + 3 inner); reproductive centre & focus phrases are rendered from particles */}
       {petals.map((meta, idx) => (
         <group key={`tepal-${meta.index}`} rotation={[0, meta.angle, 0]}>
           <mesh

@@ -100,15 +100,16 @@ export const WORD_PARTICLE_VERTEX_SHADER = /* glsl */ `
 
     float centreReveal = mix(0.25, 0.85, smoothstep(0.08, 0.55, easeB)) * mix(1.0, 0.55, hasFocus);
     float tepalAlpha = mix(0.84, 0.26, easeB) * mix(1.0, 0.45, hasFocus);
-    float baseAlpha = (mode > 1.5 ? centreReveal : tepalAlpha) * (1.0 - 0.85 * uDisperse);
+    float focusedOrTepal = mix(tepalAlpha, 0.94, isFocused);
+    float baseAlpha = (mode > 1.5 ? centreReveal : focusedOrTepal) * (1.0 - 0.85 * uDisperse);
     vAlpha = baseAlpha * smoothstep(0.0, 0.15, easeC + 0.15);
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float baseSize = mode > 1.5 ? (aColorMix > 2.5 ? 15.0 : 12.0) : 16.0;
-    float sizeVar = 0.82 + 0.32 * aShade;
-    gl_PointSize = clamp((baseSize * sizeVar * uPixelRatio) / max(-mvPosition.z, 0.25), 3.2, 24.0);
+    float baseSize = mode > 1.5 ? (aColorMix > 2.5 ? 15.0 : 12.0) : mix(15.0, 6.6, isFocused);
+    float sizeVar = mix(0.82 + 0.32 * aShade, 1.0, isFocused);
+    gl_PointSize = clamp((baseSize * sizeVar * uPixelRatio) / max(-mvPosition.z, 0.20), 2.2, mix(24.0, 11.0, isFocused));
   }
 `
 
@@ -126,20 +127,26 @@ export const WORD_PARTICLE_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     // Render 256x128 (2:1) phrase cells at true 2:1 aspect ratio without horizontal squishing
     float localY = 0.5 + (gl_PointCoord.y - 0.5) * 2.0;
-    if (localY < 0.0 || localY > 1.0) discard;
+    float texAlpha = 0.0;
+    if (localY >= 0.0 && localY <= 1.0) {
+      vec2 cellUv = vAtlasCell + vec2(
+        gl_PointCoord.x / 16.0,
+        (1.0 - localY) / 32.0
+      );
+      texAlpha = texture2D(uAtlas, cellUv).a;
+    }
 
-    vec2 cellUv = vAtlasCell + vec2(
-      gl_PointCoord.x / 16.0,
-      (1.0 - localY) / 32.0
-    );
-    vec4 tex = texture2D(uAtlas, cellUv);
-    if (tex.a < 0.14) discard;
+    // For focused glyph-stroke particles, blend micro-text with a soft circular particle core
+    // so individual strokes trace readable letters directly on the curved 3D petal surface.
+    float radialDot = smoothstep(0.46, 0.14, length(gl_PointCoord - vec2(0.5)));
+    float alphaShape = mix(texAlpha, radialDot, vFocused);
+    if (alphaShape < 0.14) discard;
 
     vec3 color;
     if (vColorMix < 0.5) {
-      // Stargazer rose/blush tepals (brighter luminous blush-white when focused)
+      // Stargazer rose/blush tepals (crisp luminous ivory-white for focused glyph particles)
       vec3 baseRose = mix(vec3(0.76, 0.14, 0.40), vec3(0.99, 0.76, 0.87), vShade);
-      color = mix(baseRose, vec3(1.0, 0.90, 0.95), vFocused * 0.65);
+      color = mix(baseRose, vec3(1.0, 0.97, 0.99), vFocused);
     } else if (vColorMix < 1.5) {
       // Emerald stem & lance leaves
       color = mix(vec3(0.18, 0.68, 0.38), vec3(0.55, 0.94, 0.68), vShade);
@@ -154,7 +161,7 @@ export const WORD_PARTICLE_FRAGMENT_SHADER = /* glsl */ `
       color = mix(vec3(0.66, 0.90, 0.48), vec3(0.92, 1.0, 0.74), vShade);
     }
 
-    gl_FragColor = vec4(color, tex.a * vAlpha);
+    gl_FragColor = vec4(color, alphaShape * vAlpha);
   }
 `
 

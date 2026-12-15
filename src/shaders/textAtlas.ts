@@ -32,6 +32,74 @@ export function getPhraseCellBounds(text: string): { widthRatio: number; heightR
 }
 
 /**
+ * Sample normalized (nx, ny) in [-0.5, 0.5] coordinates along the actual glyph
+ * strokes of `text` so individual flower particles can assemble into the curved
+ * 3D phrase directly on a Stargazer petal surface without any rectangular decal.
+ */
+export function samplePhraseGlyphParticles(
+  text: string,
+  targetCount = 420
+): { nx: number; ny: number }[] {
+  if (typeof document === 'undefined') {
+    return Array.from({ length: targetCount }, (_, i) => ({
+      nx: ((i / Math.max(1, targetCount - 1)) - 0.5) * 0.8,
+      ny: Math.sin(i * 0.7) * 0.12,
+    }))
+  }
+
+  const w = 512
+  const h = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  if (!ctx || typeof ctx.getImageData !== 'function') {
+    return Array.from({ length: targetCount }, (_, i) => ({
+      nx: ((i / Math.max(1, targetCount - 1)) - 0.5) * 0.8,
+      ny: 0,
+    }))
+  }
+
+  ctx.clearRect(0, 0, w, h)
+  let fontSize = 68
+  ctx.font = `700 ${fontSize}px ${UNICODE_FONT_STACK}`
+  const measured = ctx.measureText(text).width
+  if (measured > w - 32 && measured > 0) {
+    fontSize = Math.max(24, Math.floor(fontSize * ((w - 32) / measured)))
+    ctx.font = `700 ${fontSize}px ${UNICODE_FONT_STACK}`
+  }
+  ctx.fillStyle = '#ffffff'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, w * 0.5, h * 0.5)
+
+  const data = ctx.getImageData(0, 0, w, h).data
+  const hits: { nx: number; ny: number }[] = []
+  for (let y = 0; y < h; y += 2) {
+    for (let x = 0; x < w; x += 2) {
+      const a = data[(y * w + x) * 4 + 3]
+      if (a > 96) {
+        hits.push({
+          nx: x / w - 0.5,
+          ny: 0.5 - y / h,
+        })
+      }
+    }
+  }
+
+  if (hits.length === 0) {
+    return [{ nx: 0, ny: 0 }]
+  }
+
+  const sampled: { nx: number; ny: number }[] = []
+  for (let i = 0; i < targetCount; i++) {
+    const idx = Math.floor((i * hits.length) / targetCount) % hits.length
+    sampled.push(hits[idx])
+  }
+  return sampled
+}
+
+/**
  * Return the (u, v) bottom-left origin of the atlas cell for a given phrase index
  * (matching Three.js CanvasTexture flipY = true).
  */
