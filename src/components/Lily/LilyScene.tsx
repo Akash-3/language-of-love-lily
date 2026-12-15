@@ -25,12 +25,10 @@ import {
   ATLAS_ROWS,
   createMultilingualTextAtlas,
   getAtlasCellUv,
-  samplePhraseGlyphParticles,
 } from '../../shaders/textAtlas'
-import languageData from '../../data/languageData.json'
 import { createWordStreamMaterial } from '../../shaders/wordShaders'
 import { LilyLeaves } from '../Leaves/LilyLeaves'
-import { LilyPetals } from '../Petals/LilyPetals'
+import { LilyPetals, type PetalFocusInfo } from '../Petals/LilyPetals'
 import { LilyStem } from '../Stem/LilyStem'
 import type { HudState } from '../Controls/HudOverlay'
 
@@ -63,91 +61,40 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t)
 }
 
-interface LanguageClusterSpec {
-  id: 'tulu' | 'odia' | 'english'
-  priorityIndex: number
-  langIndex: number
-  petalIndex: number
-  uCenter: number
-  vCenter: number
-  particleCount: number
+interface PhraseAnchor {
+  pBud: THREE.Vector3
+  pCtrl: THREE.Vector3
+  pFull: THREE.Vector3
+  angle: number
+  scale: number
+  localNormal: THREE.Vector3
+  safeDist: number
+  petalIdx: number
+  col: number
+  tileX: number
+  tileY: number
+  cellUv: [number, number]
 }
 
-const LANGUAGE_CLUSTERS: readonly LanguageClusterSpec[] = [
-  { id: 'tulu', priorityIndex: 0, langIndex: 0, petalIndex: 1, uCenter: 0.46, vCenter: 0.50, particleCount: 600 },
-  { id: 'odia', priorityIndex: 1, langIndex: 1, petalIndex: 4, uCenter: 0.46, vCenter: 0.50, particleCount: 760 },
-  { id: 'english', priorityIndex: 2, langIndex: 2, petalIndex: 2, uCenter: 0.45, vCenter: 0.50, particleCount: 360 },
+// Exact (u, v) coordinates where the original petal shader (tiledUv) & particle cloud
+// naturally place Row 0 Col 0 (Tulu), Col 1 (Odia), and Col 2 (English) on open petals 4, 5, 2.
+const EXACT_PHRASE_TARGETS: readonly {
+  id: 'tulu' | 'odia' | 'english'
+  petalIdx: number
+  col: number
+  tileX: number
+  tileY: number
+  safeDist: number
+}[] = [
+  { id: 'tulu', petalIdx: 4, col: 0, tileX: 2, tileY: 3, safeDist: 0.135 },
+  { id: 'odia', petalIdx: 5, col: 1, tileX: 2, tileY: 3, safeDist: 0.145 },
+  { id: 'english', petalIdx: 2, col: 2, tileX: 1, tileY: 3, safeDist: 0.155 },
 ]
 
-interface ClusterAnchor {
-  localPos: THREE.Vector3
-  localNormal: THREE.Vector3
-  halfWidth: number
-  halfHeight: number
-}
-
-function buildGlyphSamples(): Record<'tulu' | 'odia' | 'english', { nx: number; ny: number }[]> {
-  return {
-    tulu: samplePhraseGlyphParticles(languageData[0]?.text ?? 'Yan nika preeti malpuve', LANGUAGE_CLUSTERS[0].particleCount),
-    odia: samplePhraseGlyphParticles(languageData[1]?.text ?? 'ମୁଁ ତୁମକୁ ଭଲ ପାଏ', LANGUAGE_CLUSTERS[1].particleCount),
-    english: samplePhraseGlyphParticles(languageData[2]?.text ?? 'I love you', LANGUAGE_CLUSTERS[2].particleCount),
-  }
-}
-
-function mapGlyphToPetalUv(spec: LanguageClusterSpec, nx: number, ny: number): [number, number] {
-  const u = Math.min(0.86, Math.max(0.20, spec.uCenter + ny * 0.115))
-  const v = Math.min(0.84, Math.max(0.16, spec.vCenter - nx * 0.44))
-  return [u, v]
-}
-
-function buildClusterAnchors(
-  glyphSamples: Record<'tulu' | 'odia' | 'english', { nx: number; ny: number }[]>
-): Record<'tulu' | 'odia' | 'english', ClusterAnchor> {
-  const petals = buildLilyLayout(6)
-  const headOrigin = sampleStemPoint(1)
-  const headEuler = new THREE.Euler(HEAD_TILT_X, 0, 0)
-  const yAxis = new THREE.Vector3(0, 1, 0)
-
-  const transformPoint = (pt: THREE.Vector3, meta: (typeof petals)[number]) =>
-    pt.multiplyScalar(meta.scale).applyAxisAngle(yAxis, meta.angle).applyEuler(headEuler).add(headOrigin)
-
-  const anchors = {} as Record<'tulu' | 'odia' | 'english', ClusterAnchor>
-  for (const spec of LANGUAGE_CLUSTERS) {
-    const meta = petals[spec.petalIndex]
-    const samples = glyphSamples[spec.id]
-    const box = new THREE.Box3()
-    for (const s of samples) {
-      const [u, v] = mapGlyphToPetalUv(spec, s.nx, s.ny)
-      const pt = transformPoint(
-        evaluatePetalPoint(u, v, meta.isInner, 1.0, meta.variation, new THREE.Vector3(), meta.radius, meta.yOffset),
-        meta
-      )
-      box.expandByPoint(pt)
-    }
-
-    const center = box.getCenter(new THREE.Vector3())
-    const size = box.getSize(new THREE.Vector3())
-    const pBase = evaluatePetalPoint(spec.uCenter, spec.vCenter, meta.isInner, 1.0, meta.variation, new THREE.Vector3(), meta.radius, meta.yOffset)
-    const pFront = pBase.clone()
-    pFront.z -= 0.05
-    const pBaseWorld = transformPoint(pBase, meta)
-    const pFrontWorld = transformPoint(pFront, meta)
-    // Guaranteed to point out from the exact (-Z) petal face where pFull.z -= 0.009 sits
-    const normal = pFrontWorld.sub(pBaseWorld).normalize()
-
-    anchors[spec.id] = {
-      localPos: center,
-      localNormal: normal,
-      halfWidth: Math.max(0.09, Math.hypot(size.x, size.z) * 0.5 + 0.025),
-      halfHeight: Math.max(0.05, size.y * 0.5 + 0.02),
-    }
-  }
-  return anchors
-}
-
-function buildPhraseCloudGeometry(
-  glyphSamples: Record<'tulu' | 'odia' | 'english', { nx: number; ny: number }[]>
-): THREE.BufferGeometry {
+function buildPhraseCloudGeometry(): {
+  geometry: THREE.BufferGeometry
+  anchors: Record<'tulu' | 'odia' | 'english', PhraseAnchor>
+} {
   const phrases = buildPhraseStream(TOTAL_TARGET_PHRASES)
   const count = phrases.length
   const rand = createRng(20260214)
@@ -161,7 +108,6 @@ function buildPhraseCloudGeometry(
   const atlasCells = new Float32Array(count * 2)
   const colorMixes = new Float32Array(count)
   const shades = new Float32Array(count)
-  const priorityIds = new Float32Array(count)
 
   const petals = buildLilyLayout(6)
   const stamens = buildStamenLayout()
@@ -174,6 +120,45 @@ function buildPhraseCloudGeometry(
   const pFull = new THREE.Vector3()
   const leafPos = new THREE.Vector3()
   const totalCells = ATLAS_COLS * ATLAS_ROWS
+  const headEuler = new THREE.Euler(HEAD_TILT_X, 0, 0)
+  const yAxis = new THREE.Vector3(0, 1, 0)
+
+  const anchors = {} as Record<'tulu' | 'odia' | 'english', PhraseAnchor>
+  for (const target of EXACT_PHRASE_TARGETS) {
+    const meta = petals[target.petalIdx]
+    const seed = meta.index * 0.73
+    // Solve tiledUv.y = u * 6.2 + seed * 0.19 == tileY + 31.5/32 (Row 0) and tiledUv.x = (1 - v) * 1.55 + seed * 0.37 == tileX + (col + 0.5)/16
+    const u = (target.tileY + 31.5 / ATLAS_ROWS - seed * 0.19) / 6.2
+    const v = 1 - (target.tileX + (target.col + 0.5) / ATLAS_COLS - seed * 0.37) / 1.55
+
+    const aBud = evaluatePetalPoint(u, v, meta.isInner, 0.0, meta.variation, new THREE.Vector3(), meta.radius, meta.yOffset)
+    const aMid = evaluatePetalPoint(u, v, meta.isInner, 0.5, meta.variation, new THREE.Vector3(), meta.radius, meta.yOffset)
+    const aFull = evaluatePetalPoint(u, v, meta.isInner, 1.0, meta.variation, new THREE.Vector3(), meta.radius, meta.yOffset)
+    const pU = evaluatePetalPoint(Math.min(1, u + 0.015), v, meta.isInner, 1.0, meta.variation, new THREE.Vector3(), meta.radius, meta.yOffset)
+    const pV = evaluatePetalPoint(u, Math.min(1, v + 0.015), meta.isInner, 1.0, meta.variation, new THREE.Vector3(), meta.radius, meta.yOffset)
+    const localN = new THREE.Vector3().crossVectors(pU.sub(aFull), pV.sub(aFull)).normalize()
+    localN.applyAxisAngle(yAxis, meta.angle).applyEuler(headEuler).normalize()
+    if (localN.y < 0) localN.negate()
+
+    anchors[target.id] = {
+      pBud: aBud,
+      pCtrl: new THREE.Vector3(
+        2 * aMid.x - 0.5 * (aBud.x + aFull.x),
+        2 * aMid.y - 0.5 * (aBud.y + aFull.y),
+        2 * aMid.z - 0.5 * (aBud.z + aFull.z)
+      ),
+      pFull: aFull,
+      angle: meta.angle,
+      scale: meta.scale,
+      localNormal: localN,
+      safeDist: target.safeDist,
+      petalIdx: target.petalIdx,
+      col: target.col,
+      tileX: target.tileX,
+      tileY: target.tileY,
+      cellUv: getAtlasCellUv(target.col),
+    }
+  }
 
   // Deterministic partition of all 22,186 phrases:
   //   0 .. 14,199 (14,200): 6 tepals
@@ -198,48 +183,12 @@ function buildPhraseCloudGeometry(
     fullPositions[i3 + 2] = pFull.z
   }
 
-  // Individual glyph-stroke particles per priority language (600 Tulu + 760 Odia + 360 English = 1,720 out of 22,186)
-  // forming ONE complete curved 3D phrase on its designated tepal surface
-  const clusterOffsets = [
-    0,
-    LANGUAGE_CLUSTERS[0].particleCount,
-    LANGUAGE_CLUSTERS[0].particleCount + LANGUAGE_CLUSTERS[1].particleCount,
-  ]
-  const PRIORITY_CLUSTER_END =
-    LANGUAGE_CLUSTERS[0].particleCount + LANGUAGE_CLUSTERS[1].particleCount + LANGUAGE_CLUSTERS[2].particleCount
-
   for (let i = 0; i < count; i++) {
     const i2 = i * 2
     const i3 = i * 3
     const i4 = i * 4
-    priorityIds[i] = -1
 
-    if (i < PRIORITY_CLUSTER_END) {
-      const clusterIdx = i < clusterOffsets[1] ? 0 : i < clusterOffsets[2] ? 1 : 2
-      const sampleIdx = i - clusterOffsets[clusterIdx]
-      const spec = LANGUAGE_CLUSTERS[clusterIdx]
-      const meta = petals[spec.petalIndex]
-      const sample = glyphSamples[spec.id][sampleIdx % glyphSamples[spec.id].length]
-      const [u, v] = mapGlyphToPetalUv(spec, sample.nx, sample.ny)
-
-      evaluatePetalPoint(u, v, meta.isInner, 0.0, meta.variation, pBud, meta.radius, meta.yOffset)
-      evaluatePetalPoint(u, v, meta.isInner, 0.5, meta.variation, pMid, meta.radius, meta.yOffset)
-      evaluatePetalPoint(u, v, meta.isInner, 1.0, meta.variation, pFull, meta.radius, meta.yOffset)
-      // Minimal surface offset (+0.009) along local inner face (-Z) to hug petal surface without z-fighting
-      pBud.z -= 0.006
-      pMid.z -= 0.008
-      pFull.z -= 0.009
-      writeBezierTriple(i3)
-
-      tepalMetas[i4] = meta.angle
-      tepalMetas[i4 + 1] = meta.scale
-      tepalMetas[i4 + 2] = meta.index
-      tepalMetas[i4 + 3] = 0
-
-      colorMixes[i] = 0
-      shades[i] = Math.min(1, 0.35 + 0.65 * u)
-      priorityIds[i] = spec.priorityIndex
-    } else if (i < TEPAL_END) {
+    if (i < TEPAL_END) {
       const petalIdx = i % petals.length
       const meta = petals[petalIdx]
       const u = Math.pow(rand(), 0.78)
@@ -411,17 +360,9 @@ function buildPhraseCloudGeometry(
 
     phases[i] = rand()
 
-    if (i < PRIORITY_CLUSTER_END) {
-      const clusterIdx = i < clusterOffsets[1] ? 0 : i < clusterOffsets[2] ? 1 : 2
-      const spec = LANGUAGE_CLUSTERS[clusterIdx]
-      const [cu, cv] = getAtlasCellUv(spec.langIndex)
-      atlasCells[i2] = cu
-      atlasCells[i2 + 1] = cv
-    } else {
-      const [cu, cv] = getAtlasCellUv(i % totalCells)
-      atlasCells[i2] = cu
-      atlasCells[i2 + 1] = cv
-    }
+    const [cu, cv] = getAtlasCellUv(i % totalCells)
+    atlasCells[i2] = cu
+    atlasCells[i2 + 1] = cv
   }
 
   const geometry = new THREE.BufferGeometry()
@@ -434,8 +375,7 @@ function buildPhraseCloudGeometry(
   geometry.setAttribute('aAtlasCell', new THREE.BufferAttribute(atlasCells, 2))
   geometry.setAttribute('aColorMix', new THREE.BufferAttribute(colorMixes, 1))
   geometry.setAttribute('aShade', new THREE.BufferAttribute(shades, 1))
-  geometry.setAttribute('aPriorityId', new THREE.BufferAttribute(priorityIds, 1))
-  return geometry
+  return { geometry, anchors }
 }
 
 interface LilyExperienceProps extends LilySceneProps {}
@@ -453,8 +393,7 @@ const LilyExperience: React.FC<LilyExperienceProps> = ({
   const flowerGroupRef = useRef<THREE.Group | null>(null)
 
   const atlas = useMemo(() => createMultilingualTextAtlas(), [])
-  const glyphSamples = useMemo(() => buildGlyphSamples(), [])
-  const cloudGeometry = useMemo(() => buildPhraseCloudGeometry(glyphSamples), [glyphSamples])
+  const { geometry: cloudGeometry, anchors: clusterAnchors } = useMemo(() => buildPhraseCloudGeometry(), [])
   const cloudMaterial = useMemo(() => {
     const mat = createWordStreamMaterial(atlas)
     mat.uniforms.uHeadOrigin.value.copy(sampleStemPoint(1))
@@ -471,7 +410,9 @@ const LilyExperience: React.FC<LilyExperienceProps> = ({
   const bloomRef = useRef<number>(0)
   const stemRevealRef = useRef<number>(0)
   const petalOpacityRef = useRef<number>(0)
-  const clusterAnchors = useMemo(() => buildClusterAnchors(glyphSamples), [glyphSamples])
+  const petalFocusRef = useRef<PetalFocusInfo>({ blend: 0, petalIdx: -1, col: 0, tileX: 0, tileY: 3 })
+  const headOriginVec = useMemo(() => sampleStemPoint(1), [])
+  const headEulerObj = useMemo(() => new THREE.Euler(HEAD_TILT_X, 0, 0), [])
   const focusPosVec = useRef(new THREE.Vector3())
   const focusTargetVec = useRef(new THREE.Vector3())
   const focusNormalVec = useRef(new THREE.Vector3())
@@ -516,24 +457,27 @@ const LilyExperience: React.FC<LilyExperienceProps> = ({
 
     bloomRef.current = state.bloom
     stemRevealRef.current = state.stemReveal
-    // Gently soften underlying petal mesh during active phrase focus while keeping natural pink petal tone
-    const focusDim = 1 - state.focusBlend * 0.32
-    petalOpacityRef.current =
-      smoothstep(0.12, 0.82, state.converge) * (1 - state.disperse * 0.85) * focusDim
+    petalOpacityRef.current = smoothstep(0.12, 0.82, state.converge) * (1 - state.disperse * 0.85)
 
-    // Update word cloud shader uniforms
+    // Update word cloud & petal subtle highlight uniforms
     cloudMaterial.uniforms.uTime.value = clock.getElapsedTime()
     cloudMaterial.uniforms.uBloom.value = state.bloom
     cloudMaterial.uniforms.uConverge.value = state.converge
     cloudMaterial.uniforms.uDisperse.value = state.disperse
-    cloudMaterial.uniforms.uFocusIndex.value =
-      state.focusLanguage === 'tulu'
-        ? 0
-        : state.focusLanguage === 'odia'
-          ? 1
-          : state.focusLanguage === 'english'
-            ? 2
-            : -1
+    if (state.focusLanguage && state.focusBlend > 0) {
+      const anchor = clusterAnchors[state.focusLanguage]
+      cloudMaterial.uniforms.uFocusCell.value.set(anchor.cellUv[0], anchor.cellUv[1])
+      cloudMaterial.uniforms.uFocusBlend.value = state.focusBlend
+      petalFocusRef.current.blend = state.focusBlend
+      petalFocusRef.current.petalIdx = anchor.petalIdx
+      petalFocusRef.current.col = anchor.col
+      petalFocusRef.current.tileX = anchor.tileX
+      petalFocusRef.current.tileY = anchor.tileY
+    } else {
+      cloudMaterial.uniforms.uFocusBlend.value = 0
+      petalFocusRef.current.blend = 0
+      petalFocusRef.current.petalIdx = -1
+    }
 
     if (flowerGroupRef.current) {
       flowerGroupRef.current.rotation.y = state.flowerRotationY
@@ -550,20 +494,25 @@ const LilyExperience: React.FC<LilyExperienceProps> = ({
 
       if (state.focusLanguage && state.focusBlend > 0) {
         const anchor = clusterAnchors[state.focusLanguage]
-        focusTargetVec.current.copy(anchor.localPos).applyAxisAngle(yAxisVec.current, state.flowerRotationY)
+        const easeB = smoothstep(0, 1, state.bloom)
+        const inv = 1 - easeB
+        focusTargetVec.current
+          .set(
+            inv * inv * anchor.pBud.x + 2 * inv * easeB * anchor.pCtrl.x + easeB * easeB * anchor.pFull.x,
+            inv * inv * anchor.pBud.y + 2 * inv * easeB * anchor.pCtrl.y + easeB * easeB * anchor.pFull.y,
+            inv * inv * anchor.pBud.z + 2 * inv * easeB * anchor.pCtrl.z + easeB * easeB * anchor.pFull.z
+          )
+          .multiplyScalar(anchor.scale)
+          .applyAxisAngle(yAxisVec.current, anchor.angle)
+          .applyEuler(headEulerObj)
+          .add(headOriginVec)
+          .applyAxisAngle(yAxisVec.current, state.flowerRotationY)
+
         focusNormalVec.current.copy(anchor.localNormal).applyAxisAngle(yAxisVec.current, state.flowerRotationY)
 
-        // Fit camera distance tightly to the complete phrase bounds using camera FOV & aspect
-        const persp = camera as THREE.PerspectiveCamera
-        const fovV = THREE.MathUtils.degToRad(persp.fov || 42)
-        const fovH = 2 * Math.atan(Math.tan(fovV * 0.5) * (persp.aspect || 1.6))
-        const fitDist = Math.max(
-          anchor.halfHeight / Math.tan(fovV * 0.5),
-          anchor.halfWidth / Math.tan(fovH * 0.5)
-        ) * 1.75
-        const safeDist = THREE.MathUtils.clamp(fitDist, 0.52, 0.78)
-
-        focusPosVec.current.copy(focusTargetVec.current).addScaledVector(focusNormalVec.current, safeDist)
+        // Zoom cleanly onto the existing flower particle so its 256x128 phrase sprite becomes readable
+        // while keeping the surrounding curved petal particles visible in the frame.
+        focusPosVec.current.copy(focusTargetVec.current).addScaledVector(focusNormalVec.current, anchor.safeDist)
 
         const b = state.focusBlend
         camera.position.set(
@@ -609,7 +558,7 @@ const LilyExperience: React.FC<LilyExperienceProps> = ({
       <group ref={flowerGroupRef}>
         <LilyStem atlas={atlas} stemRevealRef={stemRevealRef} bloomRef={bloomRef} />
         <LilyLeaves atlas={atlas} stemRevealRef={stemRevealRef} bloomRef={bloomRef} />
-        <LilyPetals atlas={atlas} bloomRef={bloomRef} opacityRef={petalOpacityRef} />
+        <LilyPetals atlas={atlas} bloomRef={bloomRef} opacityRef={petalOpacityRef} focusRef={petalFocusRef} />
         <points geometry={cloudGeometry} material={cloudMaterial} frustumCulled={false} renderOrder={4} />
       </group>
 

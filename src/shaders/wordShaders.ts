@@ -9,7 +9,6 @@ export const WORD_PARTICLE_VERTEX_SHADER = /* glsl */ `
   attribute vec2 aAtlasCell;
   attribute float aColorMix; // 0=tepal, 1=stem/leaf, 2=filament/ovary/style, 3=anther, 4=stigma
   attribute float aShade;
-  attribute float aPriorityId; // 0=Tulu, 1=Odia, 2=English, -1=other
 
   uniform float uTime;
   uniform float uBloom;
@@ -18,13 +17,14 @@ export const WORD_PARTICLE_VERTEX_SHADER = /* glsl */ `
   uniform float uPixelRatio;
   uniform vec3 uHeadOrigin;
   uniform float uHeadTiltX;
-  uniform float uFocusIndex; // -1=none, 0=Tulu, 1=Odia, 2=English
+  uniform vec2 uFocusCell;
+  uniform float uFocusBlend;
 
   varying vec2 vAtlasCell;
   varying float vColorMix;
   varying float vShade;
   varying float vAlpha;
-  varying float vFocused;
+  varying float vHighlight;
 
   vec3 rotateX(vec3 p, float a) {
     float c = cos(a);
@@ -92,24 +92,22 @@ export const WORD_PARTICLE_VERTEX_SHADER = /* glsl */ `
 
     vec3 pos = mix(swirledScatter, targetPos + disperseOffset, easeC);
 
-    // Keep all 22,186 particles at natural fine-grained scale (no flat billboard stickers);
-    // soften particles slightly during active focus so the curved petal surface phrase reads clearly.
-    float hasFocus = uFocusIndex > -0.5 ? 1.0 : 0.0;
-    float isFocused = (hasFocus > 0.5 && aPriorityId > -0.5 && abs(aPriorityId - uFocusIndex) < 0.25) ? 1.0 : 0.0;
-    vFocused = isFocused;
+    float isTarget = (uFocusBlend > 0.001 && length(aAtlasCell - uFocusCell) < 0.002) ? 1.0 : 0.0;
+    vHighlight = uFocusBlend * isTarget;
+    float nonTargetDim = 1.0 - 0.42 * uFocusBlend * (1.0 - isTarget);
 
-    float centreReveal = mix(0.25, 0.85, smoothstep(0.08, 0.55, easeB)) * mix(1.0, 0.65, hasFocus);
-    float tepalAlpha = mix(0.84, 0.26, easeB) * mix(1.0, 0.36, hasFocus);
-    float focusedOrTepal = mix(tepalAlpha, 0.88, isFocused);
-    float baseAlpha = (mode > 1.5 ? centreReveal : focusedOrTepal) * (1.0 - 0.85 * uDisperse);
-    vAlpha = baseAlpha * smoothstep(0.0, 0.15, easeC + 0.15);
+    float centreReveal = mix(0.25, 0.85, smoothstep(0.08, 0.55, easeB));
+    float tepalAlpha = mix(0.84, 0.26, easeB) * nonTargetDim;
+    float baseAlpha = (mode > 1.5 ? centreReveal * nonTargetDim : tepalAlpha) * (1.0 - 0.85 * uDisperse);
+    float boostedAlpha = mix(baseAlpha, min(0.95, baseAlpha * 2.4 + 0.28), vHighlight);
+    vAlpha = boostedAlpha * smoothstep(0.0, 0.15, easeC + 0.15);
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float baseSize = mode > 1.5 ? (aColorMix > 2.5 ? 15.0 : 12.0) : mix(15.0, 2.3, isFocused);
-    float sizeVar = mix(0.82 + 0.32 * aShade, 1.0, isFocused);
-    gl_PointSize = clamp((baseSize * sizeVar * uPixelRatio) / max(-mvPosition.z, 0.20), 1.4, mix(24.0, 3.6, isFocused));
+    float baseSize = mode > 1.5 ? (aColorMix > 2.5 ? 15.0 : 12.0) : 15.0;
+    float sizeVar = 0.82 + 0.32 * aShade;
+    gl_PointSize = clamp((baseSize * sizeVar * uPixelRatio) / max(-mvPosition.z, 0.06), 1.5, 190.0);
   }
 `
 
@@ -122,7 +120,7 @@ export const WORD_PARTICLE_FRAGMENT_SHADER = /* glsl */ `
   varying float vColorMix;
   varying float vShade;
   varying float vAlpha;
-  varying float vFocused;
+  varying float vHighlight;
 
   void main() {
     // Render 256x128 (2:1) phrase cells at true 2:1 aspect ratio without horizontal squishing
@@ -136,17 +134,13 @@ export const WORD_PARTICLE_FRAGMENT_SHADER = /* glsl */ `
       texAlpha = texture2D(uAtlas, cellUv).a;
     }
 
-    // For focused glyph-stroke particles, blend micro-text with a soft circular particle core
-    // so individual strokes trace readable letters directly on the curved 3D petal surface.
-    float radialDot = smoothstep(0.45, 0.12, length(gl_PointCoord - vec2(0.5)));
-    float alphaShape = mix(texAlpha, radialDot, vFocused);
-    if (alphaShape < 0.14) discard;
+    if (texAlpha < 0.14) discard;
 
     vec3 color;
     if (vColorMix < 0.5) {
-      // Stargazer rose/blush tepals (delicate rose-ivory for focused glyph particles)
+      // Stargazer rose/blush tepals with subtle inner glow on active phrase target
       vec3 baseRose = mix(vec3(0.76, 0.14, 0.40), vec3(0.99, 0.76, 0.87), vShade);
-      color = mix(baseRose, vec3(1.0, 0.92, 0.96), vFocused);
+      color = mix(baseRose, vec3(1.0, 0.90, 0.95), 0.55 * vHighlight);
     } else if (vColorMix < 1.5) {
       // Emerald stem & lance leaves
       color = mix(vec3(0.18, 0.68, 0.38), vec3(0.55, 0.94, 0.68), vShade);
@@ -161,7 +155,7 @@ export const WORD_PARTICLE_FRAGMENT_SHADER = /* glsl */ `
       color = mix(vec3(0.66, 0.90, 0.48), vec3(0.92, 1.0, 0.74), vShade);
     }
 
-    gl_FragColor = vec4(color, alphaShape * vAlpha);
+    gl_FragColor = vec4(color, texAlpha * vAlpha);
   }
 `
 
@@ -176,7 +170,8 @@ export function createWordStreamMaterial(atlas: THREE.CanvasTexture): THREE.Shad
       uPixelRatio: { value: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1 },
       uHeadOrigin: { value: new THREE.Vector3(0, 0.05, 0) },
       uHeadTiltX: { value: 0.26 },
-      uFocusIndex: { value: -1 },
+      uFocusCell: { value: new THREE.Vector2(0, 0) },
+      uFocusBlend: { value: 0 },
     },
     vertexShader: WORD_PARTICLE_VERTEX_SHADER,
     fragmentShader: WORD_PARTICLE_FRAGMENT_SHADER,

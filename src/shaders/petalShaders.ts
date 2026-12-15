@@ -36,6 +36,11 @@ export const PETAL_FRAGMENT_SHADER = /* glsl */ `
   uniform float uOpacity;
   uniform float uSeed;
   uniform vec3 uBaseColor;
+  uniform float uFocusBlend;
+  uniform float uIsFocusPetal;
+  uniform float uFocusCol;
+  uniform float uFocusTileX;
+  uniform float uFocusTileY;
 
   varying vec2 vUv;
   varying vec3 vNormal;
@@ -92,9 +97,24 @@ export const PETAL_FRAGMENT_SHADER = /* glsl */ `
     float lighting = 0.78 + 0.52 * ndl + 0.25 * fill;
     vec3 textColor = petalHue * lighting + blushMargin * rim * 0.38;
 
+    vec2 cellId = floor(fract(tiledUv) * vec2(16.0, 32.0));
+    vec2 tileId = floor(tiledUv);
+    float isTargetCell = (
+      uIsFocusPetal > 0.5 &&
+      abs(cellId.x - uFocusCol) < 0.25 &&
+      cellId.y > 30.5 &&
+      abs(tileId.x - uFocusTileX) < 0.25 &&
+      abs(tileId.y - uFocusTileY) < 0.25
+    ) ? 1.0 : 0.0;
+    float hl = uFocusBlend * isTargetCell;
+    float bgDim = 1.0 - 0.25 * uFocusBlend;
+    float nonTargetTextDim = 1.0 - 0.45 * uFocusBlend;
+    vec3 glyphGlow = vec3(1.0, 0.97, 0.99) * 1.45;
+    textColor = mix(textColor * nonTargetTextDim, glyphGlow, 0.88 * hl);
+
     float glyphAlpha = smoothstep(0.06, 0.36, tex.a);
     float alpha = mix(0.24, 0.98, glyphAlpha) * uOpacity;
-    vec3 finalColor = mix(mix(petalHue, deepThroat, 0.45) * 0.75, textColor, glyphAlpha);
+    vec3 finalColor = mix(mix(petalHue, deepThroat, 0.45) * 0.75 * bgDim, textColor, glyphAlpha);
 
     if (alpha < 0.01) discard;
     gl_FragColor = vec4(finalColor, alpha);
@@ -113,6 +133,11 @@ export function createPetalShaderMaterial(
       uOpacity: { value: 1 },
       uSeed: { value: options.seed ?? 0 },
       uBaseColor: { value: options.color ?? new THREE.Color('#e65c8a') },
+      uFocusBlend: { value: 0 },
+      uIsFocusPetal: { value: 0 },
+      uFocusCol: { value: 0 },
+      uFocusTileX: { value: 0 },
+      uFocusTileY: { value: 3 },
     },
     vertexShader: PETAL_VERTEX_SHADER,
     fragmentShader: PETAL_FRAGMENT_SHADER,

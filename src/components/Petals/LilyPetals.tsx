@@ -9,10 +9,19 @@ import {
 } from '../../geometry'
 import { createPetalShaderMaterial } from '../../shaders/petalShaders'
 
+export interface PetalFocusInfo {
+  blend: number
+  petalIdx: number
+  col: number
+  tileX: number
+  tileY: number
+}
+
 export interface LilyPetalsProps {
   atlas: THREE.CanvasTexture
   bloomRef: React.MutableRefObject<number>
   opacityRef: React.MutableRefObject<number>
+  focusRef?: React.MutableRefObject<PetalFocusInfo>
 }
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -20,7 +29,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t)
 }
 
-export const LilyPetals: React.FC<LilyPetalsProps> = ({ atlas, bloomRef, opacityRef }) => {
+export const LilyPetals: React.FC<LilyPetalsProps> = ({ atlas, bloomRef, opacityRef, focusRef }) => {
   const headOrigin = useMemo(() => sampleStemPoint(1), [])
   const petals = useMemo(() => buildLilyLayout(6), [])
 
@@ -66,6 +75,7 @@ export const LilyPetals: React.FC<LilyPetalsProps> = ({ atlas, bloomRef, opacity
     const easedBloom = smoothstep(0, 1, bloom)
 
     // Animate the 6 lily tepals with exact hinge math matching wordShaders.ts
+    const focus = focusRef?.current
     for (let i = 0; i < petals.length; i++) {
       const meta = petals[i]
       const mat = petalMaterials[i]
@@ -73,6 +83,15 @@ export const LilyPetals: React.FC<LilyPetalsProps> = ({ atlas, bloomRef, opacity
         mat.uniforms.uTime.value = t
         mat.uniforms.uBloom.value = easedBloom
         mat.uniforms.uOpacity.value = opacity
+        if (focus) {
+          mat.uniforms.uFocusBlend.value = focus.blend
+          mat.uniforms.uIsFocusPetal.value = i === focus.petalIdx ? 1 : 0
+          mat.uniforms.uFocusCol.value = focus.col
+          mat.uniforms.uFocusTileX.value = focus.tileX
+          mat.uniforms.uFocusTileY.value = focus.tileY
+        } else {
+          mat.uniforms.uFocusBlend.value = 0
+        }
       }
 
       const mesh = petalMeshRefs.current[i]
