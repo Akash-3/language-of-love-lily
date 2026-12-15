@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { PetalVariation } from './petalGeometry'
 
 /** Golden angle (~137.508 deg) in radians. */
 export const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
@@ -10,9 +11,11 @@ export interface PetalMeta {
   yOffset: number
   scale: number
   tilt: number // radians outward from vertical
+  budTilt: number
   curl: number // inward roll when in bud state
   colour: THREE.Color
   isInner: boolean
+  variation: PetalVariation
 }
 
 export interface StamenMeta {
@@ -25,50 +28,69 @@ export interface StamenMeta {
 const HEART_COLOUR = new THREE.Color('#7a1038')
 const BLUSH_COLOUR = new THREE.Color('#f8b8d0')
 
+// Restrained botanical asymmetry across the 6 tepals
+const OUTER_VARIATIONS: readonly PetalVariation[] = [
+  { lengthScale: 1.0, widthScale: 1.0, recurveScale: 1.0, twist: 0.012 },
+  { lengthScale: 0.96, widthScale: 1.03, recurveScale: 1.08, twist: -0.01 },
+  { lengthScale: 1.03, widthScale: 0.97, recurveScale: 0.94, twist: 0.008 },
+]
+const INNER_VARIATIONS: readonly PetalVariation[] = [
+  { lengthScale: 1.02, widthScale: 1.0, recurveScale: 0.95, twist: -0.01 },
+  { lengthScale: 0.98, widthScale: 1.04, recurveScale: 1.05, twist: 0.012 },
+  { lengthScale: 1.01, widthScale: 0.98, recurveScale: 1.0, twist: -0.006 },
+]
+
 /**
- * Build the 6-tepal lily (Lilium) perianth layout in two alternating whorls:
- * 3 outer sepals at 0, 2pi/3, 4pi/3 and 3 inner tepals at pi/3, pi, 5pi/3.
+ * Build the 6-tepal Stargazer lily (Lilium) perianth layout in two alternating whorls:
+ * 3 outer sepals near 0, 2pi/3, 4pi/3 and 3 inner tepals near pi/3, pi, 5pi/3,
+ * with restrained organic variations in angle, tilt, scale, and curvature.
  */
 export function buildRoseLayout(tepalCount = 6): PetalMeta[] {
   const petals: PetalMeta[] = []
   const outerCount = Math.ceil(tepalCount / 2)
   const innerCount = Math.floor(tepalCount / 2)
 
-  // Outer whorl (sepals): 0, 2pi/3, 4pi/3
+  // Outer whorl (sepals)
   for (let i = 0; i < outerCount; i++) {
-    const angle = (i / Math.max(1, outerCount)) * Math.PI * 2
+    const angleJitter = (i - 1) * 0.035
+    const angle = (i / Math.max(1, outerCount)) * Math.PI * 2 + angleJitter
     const blend = 0.64 + 0.05 * (i / Math.max(1, outerCount))
     const colour = HEART_COLOUR.clone().lerp(BLUSH_COLOUR, blend)
 
     petals.push({
       index: i,
       angle,
-      radius: 0.052 + i * 0.006,
-      yOffset: -0.015,
-      scale: 1.05,
-      tilt: 1.48,
+      radius: 0.048 + i * 0.004,
+      yOffset: -0.012,
+      scale: 1.03 + (i === 2 ? 0.03 : 0),
+      tilt: 1.38 + (i - 1) * 0.045,
+      budTilt: 0.14,
       curl: 0.35,
       colour,
       isInner: false,
+      variation: OUTER_VARIATIONS[i % OUTER_VARIATIONS.length],
     })
   }
 
-  // Inner whorl (petals): pi/3, pi, 5pi/3
+  // Inner whorl (petals)
   for (let i = 0; i < innerCount; i++) {
-    const angle = ((i + 0.5) / Math.max(1, innerCount)) * Math.PI * 2
+    const angleJitter = (1 - i) * 0.03
+    const angle = ((i + 0.5) / Math.max(1, innerCount)) * Math.PI * 2 + angleJitter
     const blend = 0.78 + 0.06 * (i / Math.max(1, innerCount))
     const colour = HEART_COLOUR.clone().lerp(BLUSH_COLOUR, blend)
 
     petals.push({
       index: outerCount + i,
       angle,
-      radius: 0.036 + i * 0.005,
-      yOffset: 0.005,
-      scale: 1.12,
-      tilt: 1.28,
+      radius: 0.034 + i * 0.004,
+      yOffset: 0.004,
+      scale: 1.1 + (i === 0 ? 0.025 : 0),
+      tilt: 1.16 + (1 - i) * 0.04,
+      budTilt: 0.08,
       curl: 0.42,
       colour,
       isInner: true,
+      variation: INNER_VARIATIONS[i % INNER_VARIATIONS.length],
     })
   }
 
@@ -91,7 +113,7 @@ export function sampleStemPoint(t: number, target = new THREE.Vector3()): THREE.
  * Curved cylindrical stem tube built from rings along `sampleStemPoint`.
  */
 export function buildStemGeometry(segments = 32, radialSegments = 12): THREE.BufferGeometry {
-  const baseRadius = 0.03
+  const baseRadius = 0.032
   const positions: number[] = []
   const uvs: number[] = []
   const indices: number[] = []
@@ -210,8 +232,8 @@ export function buildStamenLayout(): StamenMeta[] {
     const angle = (i / stamenCount) * Math.PI * 2 + Math.PI / 6
     layout.push({
       angle,
-      tilt: 0.36 + (i % 3) * 0.11,
-      length: 0.92 + (i % 3) * 0.08,
+      tilt: 0.34 + (i % 3) * 0.1,
+      length: 0.92 + (i % 3) * 0.07,
       isPistil: false,
     })
   }
@@ -246,7 +268,7 @@ export function buildStamenGeometry(segments = 16, radialSegments = 8): THREE.Bu
 
   const sampleFilament = (t: number, out: THREE.Vector3): THREE.Vector3 => {
     const y = t * 0.78
-    const z = 0.08 * Math.sin(t * Math.PI * 0.85) + 0.06 * t * t
+    const z = 0.075 * Math.sin(t * Math.PI * 0.85) + 0.055 * t * t
     return out.set(0, y, z)
   }
 
@@ -299,7 +321,7 @@ export function buildStamenGeometry(segments = 16, radialSegments = 8): THREE.Bu
  */
 export function buildAntherGeometry(): THREE.BufferGeometry {
   const geometry = new THREE.CapsuleGeometry(0.02, 0.085, 6, 12)
-  geometry.rotateZ(Math.PI * 0.42)
+  geometry.rotateZ(Math.PI * 0.45)
   geometry.computeVertexNormals()
   return geometry
 }

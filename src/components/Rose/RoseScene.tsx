@@ -9,7 +9,13 @@ import {
   type AnimationState,
 } from '../../animation/roseAnimation'
 import buildPhraseStream, { TOTAL_TARGET_PHRASES } from '../../data/phraseStream'
-import { buildLeafPlacements, buildRoseLayout, sampleStemPoint } from '../../geometry'
+import {
+  buildLeafPlacements,
+  buildRoseLayout,
+  evaluatePetalPoint,
+  HEAD_TILT_X,
+  sampleStemPoint,
+} from '../../geometry'
 import { ATLAS_COLS, ATLAS_ROWS, createMultilingualTextAtlas } from '../../shaders/textAtlas'
 import { createWordStreamMaterial } from '../../shaders/wordShaders'
 import { LilyLeaves } from '../Leaves/LilyLeaves'
@@ -46,106 +52,68 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t)
 }
 
-function sampleLilyTepalSurface(
-  u: number,
-  v: number,
-  isInner: boolean,
-  bloomFactor: number,
-  target: THREE.Vector3
-): THREE.Vector3 {
-  const s = v * 2 - 1
-  const peakWidth = isInner ? 0.28 : 0.23
-  const bell = Math.sin(Math.PI * Math.pow(u, 0.78))
-  const tipTaper = 1.0 - 0.18 * Math.pow(u, 3.0)
-  const width = 0.008 + peakWidth * Math.pow(Math.max(bell, 0), 0.76) * tipTaper
-
-  const baseArch = Math.pow(Math.max(0, u - 0.2) / 0.8, 1.6) * (0.08 + 0.16 * bloomFactor)
-  const tipRecurve = Math.pow(Math.max(0, u - 0.45) / 0.55, 2.0) * (0.1 + 0.42 * bloomFactor)
-  const recurve = baseArch + tipRecurve
-  const bowlDepth = Math.sin(Math.PI * u) * (0.065 - 0.02 * bloomFactor)
-  const lengthY =
-    1.15 * Math.pow(u, 0.94) -
-    0.14 * bloomFactor * Math.pow(Math.max(0, u - 0.45) / 0.55, 2.0)
-
-  const x = width * s * (1.0 - 0.04 * s * s)
-  const y = lengthY - 0.03 * s * s * u
-  const cupZ = bowlDepth * (1.0 - s * s * 0.85)
-  const midrib = 0.026 * Math.exp(-s * s * 18.0) * Math.sin(Math.PI * Math.pow(u, 0.75))
-  const z = cupZ - recurve + midrib
-  return target.set(x, y, z)
-}
-
 function buildPhraseCloudGeometry(): THREE.BufferGeometry {
   const phrases = buildPhraseStream(TOTAL_TARGET_PHRASES)
   const count = phrases.length
   const rand = createRng(20260214)
 
   const positions = new Float32Array(count * 3)
-  const bloomPositions = new Float32Array(count * 3)
+  const localBlooms = new Float32Array(count * 3)
+  const tepalAngles = new Float32Array(count * 4)
+  const tepalScales = new Float32Array(count * 4)
+  const tepalOffsets = new Float32Array(count * 2)
   const scatters = new Float32Array(count * 3)
   const phases = new Float32Array(count)
   const atlasCells = new Float32Array(count * 2)
   const colorMixes = new Float32Array(count)
   const shades = new Float32Array(count)
-  const petalPhases = new Float32Array(count)
 
-  const headOrigin = sampleStemPoint(1)
   const petals = buildRoseLayout(6)
   const leaves = buildLeafPlacements()
   const stemSample = new THREE.Vector3()
   const localPos = new THREE.Vector3()
-  const headTilt = new THREE.Euler(0.28, 0, 0)
   const totalCells = ATLAS_COLS * ATLAS_ROWS
 
   for (let i = 0; i < count; i++) {
-    const i3 = i * 3
     const i2 = i * 2
+    const i3 = i * 3
+    const i4 = i * 4
 
-    // 72% of phrases lie cleanly on the 6 lily tepal surfaces; 28% form the stem & 5 lance leaves
+    // 72% of phrases lie directly on the 6 shared lily tepal surfaces; 28% form stem & lance leaves
     const isStemOrLeaf = rand() > 0.72
     if (!isStemOrLeaf) {
       const petalIdx = i % petals.length
       const meta = petals[petalIdx]
-      // Skew slightly toward mid-upper tepal so density feels uniform across wider regions
       const u = Math.pow(rand(), 0.78)
       const v = rand()
 
-      // Closed bud pose (position)
-      const budTilt = meta.isInner ? 0.08 : 0.14
-      const budRadius = meta.radius * 0.38
-      const budScale = meta.scale * 0.76
-      sampleLilyTepalSurface(u, v, meta.isInner, 0.0, localPos)
-      localPos.multiplyScalar(budScale)
-      localPos.applyAxisAngle(new THREE.Vector3(1, 0, 0), budTilt)
-      localPos.z += budRadius
-      localPos.y += meta.yOffset
-      localPos.applyAxisAngle(new THREE.Vector3(0, 1, 0), meta.angle)
-      localPos.applyEuler(headTilt)
-      localPos.add(headOrigin)
-
+      // Local tepal surface at bud (bloom=0) and open lily (bloom=1) via shared evaluatePetalPoint
+      evaluatePetalPoint(u, v, meta.isInner, 0.0, meta.variation, localPos)
       positions[i3] = localPos.x
       positions[i3 + 1] = localPos.y
       positions[i3 + 2] = localPos.z
 
-      // Wide-open Stargazer lily pose (aBloomPos)
-      sampleLilyTepalSurface(u, v, meta.isInner, 1.0, localPos)
-      localPos.multiplyScalar(meta.scale)
-      localPos.applyAxisAngle(new THREE.Vector3(1, 0, 0), meta.tilt)
-      localPos.z += meta.radius
-      localPos.y += meta.yOffset * 0.75
-      localPos.applyAxisAngle(new THREE.Vector3(0, 1, 0), meta.angle)
-      localPos.applyEuler(headTilt)
-      localPos.add(headOrigin)
+      evaluatePetalPoint(u, v, meta.isInner, 1.0, meta.variation, localPos)
+      localBlooms[i3] = localPos.x
+      localBlooms[i3 + 1] = localPos.y
+      localBlooms[i3 + 2] = localPos.z
 
-      bloomPositions[i3] = localPos.x
-      bloomPositions[i3 + 1] = localPos.y
-      bloomPositions[i3 + 2] = localPos.z
+      tepalAngles[i4] = meta.angle
+      tepalAngles[i4 + 1] = meta.budTilt
+      tepalAngles[i4 + 2] = meta.tilt
+      tepalAngles[i4 + 3] = 0
+
+      tepalScales[i4] = meta.scale * 0.78
+      tepalScales[i4 + 1] = meta.scale
+      tepalScales[i4 + 2] = meta.radius * 0.35
+      tepalScales[i4 + 3] = meta.radius
+
+      tepalOffsets[i2] = meta.yOffset
+      tepalOffsets[i2 + 1] = meta.index
 
       colorMixes[i] = 0
       shades[i] = Math.min(1, 0.25 + 0.75 * u)
-      petalPhases[i] = petalIdx
     } else if (rand() > 0.45) {
-      // Curved stem surface (including flared receptacle top)
       const t = rand()
       sampleStemPoint(t, stemSample)
       const r = 0.032 * (0.88 + 0.12 * t + 0.85 * Math.pow(Math.max(0, t - 0.86) / 0.14, 2))
@@ -157,14 +125,13 @@ function buildPhraseCloudGeometry(): THREE.BufferGeometry {
       positions[i3] = px
       positions[i3 + 1] = py
       positions[i3 + 2] = pz
-      bloomPositions[i3] = px
-      bloomPositions[i3 + 1] = py
-      bloomPositions[i3 + 2] = pz
+      localBlooms[i3] = px
+      localBlooms[i3 + 1] = py
+      localBlooms[i3 + 2] = pz
+      tepalAngles[i4 + 3] = 1
       colorMixes[i] = 1
       shades[i] = t
-      petalPhases[i] = 0
     } else {
-      // 5 lance-shaped lily leaves
       const leaf = leaves[i % leaves.length]
       const t = Math.pow(rand(), 0.75)
       const s = rand() * 2 - 1
@@ -181,12 +148,12 @@ function buildPhraseCloudGeometry(): THREE.BufferGeometry {
       positions[i3] = localPos.x
       positions[i3 + 1] = localPos.y
       positions[i3 + 2] = localPos.z
-      bloomPositions[i3] = localPos.x
-      bloomPositions[i3 + 1] = localPos.y
-      bloomPositions[i3 + 2] = localPos.z
+      localBlooms[i3] = localPos.x
+      localBlooms[i3 + 1] = localPos.y
+      localBlooms[i3 + 2] = localPos.z
+      tepalAngles[i4 + 3] = 1
       colorMixes[i] = 1
       shades[i] = t
-      petalPhases[i] = 0
     }
 
     // Outer 3D scatter cloud
@@ -199,7 +166,6 @@ function buildPhraseCloudGeometry(): THREE.BufferGeometry {
 
     phases[i] = rand()
 
-    // Map phrase index to 8x16 atlas cell (flipY=true => row 0 is at top UV y=1)
     const cellIdx = i % totalCells
     const col = cellIdx % ATLAS_COLS
     const row = Math.floor(cellIdx / ATLAS_COLS)
@@ -209,13 +175,15 @@ function buildPhraseCloudGeometry(): THREE.BufferGeometry {
 
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  geometry.setAttribute('aBloomPos', new THREE.BufferAttribute(bloomPositions, 3))
+  geometry.setAttribute('aLocalBloom', new THREE.BufferAttribute(localBlooms, 3))
+  geometry.setAttribute('aTepalAngles', new THREE.BufferAttribute(tepalAngles, 4))
+  geometry.setAttribute('aTepalScale', new THREE.BufferAttribute(tepalScales, 4))
+  geometry.setAttribute('aTepalOffset', new THREE.BufferAttribute(tepalOffsets, 2))
   geometry.setAttribute('aScatter', new THREE.BufferAttribute(scatters, 3))
   geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1))
   geometry.setAttribute('aAtlasCell', new THREE.BufferAttribute(atlasCells, 2))
   geometry.setAttribute('aColorMix', new THREE.BufferAttribute(colorMixes, 1))
   geometry.setAttribute('aShade', new THREE.BufferAttribute(shades, 1))
-  geometry.setAttribute('aPetalPhase', new THREE.BufferAttribute(petalPhases, 1))
   return geometry
 }
 
@@ -235,7 +203,12 @@ const RoseExperience: React.FC<RoseExperienceProps> = ({
 
   const atlas = useMemo(() => createMultilingualTextAtlas(), [])
   const cloudGeometry = useMemo(() => buildPhraseCloudGeometry(), [])
-  const cloudMaterial = useMemo(() => createWordStreamMaterial(atlas), [atlas])
+  const cloudMaterial = useMemo(() => {
+    const mat = createWordStreamMaterial(atlas)
+    mat.uniforms.uHeadOrigin.value.copy(sampleStemPoint(1))
+    mat.uniforms.uHeadTiltX.value = HEAD_TILT_X
+    return mat
+  }, [atlas])
 
   const elapsedRef = useRef<number>(0)
   const userControllingRef = useRef<boolean>(false)

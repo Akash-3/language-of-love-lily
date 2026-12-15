@@ -1,14 +1,22 @@
-export { U_STEPS, V_STEPS, buildPetalGeometry } from './petalGeometry'
 export {
-  GOLDEN_ANGLE,
+  buildPetalGeometry,
+  evaluatePetalPoint,
+  halfWidth,
+  HEAD_TILT_X,
+  U_STEPS,
+  V_STEPS,
+  type PetalVariation,
+} from './petalGeometry'
+export {
   buildRoseLayout,
-  sampleStemPoint,
   buildStemGeometry,
   buildCalyxGeometry,
   buildStamenLayout,
   buildStamenGeometry,
   buildAntherGeometry,
+  sampleStemPoint,
+  GOLDEN_ANGLE,
+  type PetalMeta,
+  type StamenMeta,
 } from './roseGeometry'
-export type { PetalMeta, StamenMeta } from './roseGeometry'
-export { buildLeafGeometry, buildLeafPlacements } from './leafGeometry'
-export type { LeafPlacement } from './leafGeometry'
+export { buildLeafGeometry, buildLeafPlacements, type LeafPlacement } from './leafGeometry'

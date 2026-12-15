@@ -101,10 +101,12 @@ describe('lily layout, stem, calyx and stamens', () => {
     expect(outer.length).toBe(3)
     expect(inner.length).toBe(3)
 
-    expect(outer.map((p) => p.angle)).toEqual([0, (2 * Math.PI) / 3, (4 * Math.PI) / 3])
-    expect(inner[0].angle).toBeCloseTo(Math.PI / 3, 6)
-    expect(inner[1].angle).toBeCloseTo(Math.PI, 6)
-    expect(inner[2].angle).toBeCloseTo((5 * Math.PI) / 3, 6)
+    expect(outer[0].angle).toBeCloseTo(0, 1)
+    expect(outer[1].angle).toBeCloseTo((2 * Math.PI) / 3, 1)
+    expect(outer[2].angle).toBeCloseTo((4 * Math.PI) / 3, 1)
+    expect(inner[0].angle).toBeCloseTo(Math.PI / 3, 1)
+    expect(inner[1].angle).toBeCloseTo(Math.PI, 1)
+    expect(inner[2].angle).toBeCloseTo((5 * Math.PI) / 3, 1)
   })
 
   it('gives each tepal a crimson-to-blush tint with r > 0.5, r > g, r > b', () => {
